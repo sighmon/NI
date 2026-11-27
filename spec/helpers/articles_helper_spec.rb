@@ -189,6 +189,17 @@ describe ArticlesHelper, type: :helper do
       expect(html).to include("itemprop='height'")
     end
 
+    [[600, nil], [nil, 400], [0, 400], [600, 0]].each do |width, height|
+      it "renders the image when its stored dimensions are #{[width, height].inspect}" do
+        allow(image).to receive_messages(width: width, height: height)
+
+        expect(helper.expand_image_tags(body, {})).to include('<img')
+        expect(helper).to have_received(:retina_image_tag).with(
+          'http://example.com/image.jpg', { alt: 'A caption', title: 'A caption', width: 600 }
+        )
+      end
+    end
+
     it 'returns empty marker output when image is missing and debug is false' do
       allow(Image).to receive(:find).with('99')
         .and_raise(ActiveRecord::RecordNotFound)

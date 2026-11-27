@@ -310,7 +310,12 @@ module ArticlesHelper
         end
         if media_url
           tag_method = method(:retina_image_tag)
-          image_options = {alt: "#{strip_tags(image.caption)}", title: "#{strip_tags(image.caption)}", size: "#{image_width}x#{image_width * image.height / image.width}"}
+          image_options = {alt: "#{strip_tags(image.caption)}", title: "#{strip_tags(image.caption)}"}
+          if image.width.to_i.positive? && image.height.to_i.positive?
+            image_options[:size] = "#{image_width}x#{image_width * image.height / image.width}"
+          else
+            image_options[:width] = image_width
+          end
           if options.include?("full") or options.include?("half")
             tag_method = method(:image_tag)
           end
