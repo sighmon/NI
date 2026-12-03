@@ -2,7 +2,7 @@
 Hash: SHA512
 
 Status: All good
-Period: November 2026
+Period: December 2026
 
     _   __             _       __ 
    / | / /__ _      __(_)___  / /_
@@ -21,7 +21,7 @@ Nor have we received, nor are we aware of, occurences of any of the above, with 
 
 This statement will continue to be updated monthly. Effectively, this means that if you can verify the validity of the signature below, then this warrant canary is still going strong. It was inspired by https://www.canarywatch.org
 
-  November 2026
+  December 2026
   Simon Loffler - Developer
   New Internationalist Publications Pty Ltd
   PO Box 28
@@ -30,17 +30,17 @@ This statement will continue to be updated monthly. Effectively, this means that
   digital.newint.com.au
 -----BEGIN PGP SIGNATURE-----
 
-iQIzBAEBCgAdFiEEuKFk6JTrENNhoHp+tsnG2UL7GPkFAmrtFjwACgkQtsnG2UL7
-GPn/BQ/9Hx7Igz3Zsa9VHvWYFZ6tmy9otDrwLp77LXangJ9wpQ9kkePHnNKR0nh4
-N26IwyvX+rtxg9uCp5iExuImYBSY5FBJpNnzjeO41Zff+F493OTprEg69SXQxuNP
-+9F6Js78AtuEpOg3GWtVyEyLqdJcIdyk5G6gwKsGy6/Hl6vYdPLpJfeVhqgiZHkO
-xW2qccnHHwhBgW3qjgaLPJZm92pXtu5nb20xNW3cCDmUfr3oZiz0ER6omxLLWuO8
-h8eMChMwCHeeL7llmaeocg1pABOQS/uWjnNu8tYb6Br8t0Rmm8zeCDVauHinFPLP
-iKKDuHHtStc0vNtPHboZoIvaW12lUmeKmGcn0GIrUHsOOBCY2LkE6nuhDMTaH3p6
-YjUg94dsB081A6ScEm6Nfpvn5j1javgNdePsShOke3ecjorukRnQsgCNxUQsqeR9
-ih7Z0XIKkWZ78IotSpaAtPhG1Msfrji12XmgCMnnjIXHtaid+MGLfLneR8t4aQ2j
-yC6iFdd1Rap7gUPmk97Ow+jZtl0FCSShMYaajrNDk4g3FkEr4kyJzWmcspTBgTHn
-ZQRU0qtlQZEzjGMRdWmltbR6GTA5nO/Ywt2rDhOLUh3Zh6QiKyLt3p7NcuBMbiK0
-2mj+bM48oQdHWW0+ieXB4762os2L1qjvBk90xvgyjQkyeoZgJPE=
-=+/Hf
+iQIzBAEBCgAdFiEEuKFk6JTrENNhoHp+tsnG2UL7GPkFAmsR7AIACgkQtsnG2UL7
+GPkTjxAAhhk8RQwkkMe5AFbCqE05JaHpSnM1B5993Z4ZG8Z2L7mjsqSydy/10ybl
+Vf0aNjKwRgFBEd6c1OaowQLaxBsWh6LRWGtF3fyfx/3uqxOU44W+YUfQ8510xtYG
+bewY5HyIVVeZ0BOuLdpFNkkQYeD2wBUK6ZJ/wsE2QsTz9iWKi+bk+ukO71NEZPBy
+5vT87Rw98YJBX6fLubyGu3Jv8q+3FtDb/E6KgtNk/APYT/lDj9e35j154I7m+g+K
+oE1VKwMB5B9K3by3epZSfshwmCAZ+/3s0WdXokoH/tAgZh+cV6zDxBjoFTQYa4Ix
+pvC/hUNxRO8KwjL0/U2EhApDvfdceKxwjoYwnoJKpSMSVTY0QWzFMS8CygQsi0o5
+VJ2CsG44suhmEpHgJKDhZJZUmar/DCDDvWN9qJziwMoPiYadTmrho3L9LFqo63Y7
+0CTtgxq70egvNDQcgY/Q8GxrVzdd7ouanj++03fy+weZiHy7GQCfLgkeV0mtlPpa
+mIS0dg47Vy+cjBD1eHLcYnjHKqwDzJ1mffIKnm04iAo0VL664FXWyYuSjUmY7lUG
+xcWCcwpwFdz1geEM6+qhjdx14gJzmFTgYLxmtWZOVaxnnRGWY2mekhYN031AFAQ9
+jnp6Gi5+6tm8Wmpg5VKdisfo9z5T8+xOaJjK/xSFZ2WYUiYQNVQ=
+=ca4V
 -----END PGP SIGNATURE-----
