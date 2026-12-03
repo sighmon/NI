@@ -10,7 +10,8 @@ require 'rspec/rails'
 
 require 'capybara/rspec'
 require 'capybara/rails'
-Capybara.javascript_driver = :webkit
+require 'capybara/cuprite'
+Capybara.javascript_driver = :cuprite
 
 # Requires supporting ruby files with custom matchers and macros, etc,
 # in spec/support/ and its subdirectories.

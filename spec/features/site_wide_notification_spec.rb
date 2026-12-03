@@ -1,0 +1,81 @@
+require 'rails_helper'
+
+RSpec.describe 'Site-wide notification', type: :feature do
+  include Warden::Test::Helpers
+
+  it 'remembers dismissal across pages and shows a republication in the same tab', js: true do
+    page.driver.url_allowlist = [%r{\Ahttp://127\.0\.0\.1:\d+/}]
+    message = 'Scheduled maintenance'
+    Settings.site_wide_notification = message
+    visit new_user_session_path
+    notice = '[data-site-wide-notification]'
+    within(notice) { find('button[aria-label="Close site-wide notification"]').click }
+    expect(page).to have_no_css(notice)
+
+    visit new_user_password_path
+    expect(page).to have_current_path(new_user_password_path)
+    expect(page).to have_no_css(notice)
+
+    Settings.site_wide_notification = ''
+    Settings.site_wide_notification = message
+    page.refresh
+    expect(page).to have_css(notice, text: message)
+  end
+
+  it 'shows a published notice when the application script cannot load', js: true do
+    page.driver.url_allowlist = [%r{\Ahttp://127\.0\.0\.1:\d+/(?!assets/application[^/]*\.js)}]
+    page.current_window.resize_to(375, 500)
+    Settings.site_wide_notification = 'Scheduled maintenance tonight. ' * 12
+    visit new_user_session_path
+    expect(page.evaluate_script('typeof window.jQuery')).to eq('undefined')
+    expect(page).to have_css('[data-site-wide-notification]', text: 'Scheduled maintenance tonight.')
+    expect(page).to have_no_css('[data-site-wide-notification] button')
+    expect(page.evaluate_script(<<~JS)).to be(true)
+      document.querySelector('[data-site-wide-notification]').getBoundingClientRect().bottom <=
+        document.querySelector('body > .container').getBoundingClientRect().top
+    JS
+  end
+
+  it 'lets an admin publish a plain-text notice across pages and clear it' do
+    login_as FactoryBot.create(:admin_user), scope: :user
+    visit admin_settings_path
+    expect(page).to have_no_css('[data-site-wide-notification]')
+
+    message = 'Maintenance at 17:00 <em>today</em>'
+    within("form[action='#{admin_setting_path(:site_wide_notification)}']") do
+      fill_in 'Site-wide notification', with: message
+      click_button 'Save'
+    end
+    expect(page).to have_css('[data-site-wide-notification]', text: message)
+    publication = find('[data-site-wide-notification]')['data-site-wide-notification']
+
+    using_session(:visitor) do
+      visit new_user_session_path
+      expect(find('[data-site-wide-notification]')['data-site-wide-notification']).to eq(publication)
+      within('[data-site-wide-notification]') do
+        expect(page).to have_text(message)
+      end
+    end
+
+    visit admin_settings_path
+    within("form[action='#{admin_setting_path(:site_wide_notification)}']") do
+      fill_in 'Site-wide notification', with: '   '
+      click_button 'Save'
+    end
+    expect(page).to have_no_css('[data-site-wide-notification]')
+
+    within("form[action='#{admin_setting_path(:site_wide_notification)}']") do
+      fill_in 'Site-wide notification', with: message
+      click_button 'Save'
+    end
+    expect(find('[data-site-wide-notification]')['data-site-wide-notification']).not_to eq(publication)
+  end
+
+  it 'renders a public page with a malformed legacy notice without reading all settings' do
+    Settings.create!(var: 'site_wide_notification', value: ['Legacy notice'])
+    expect(Settings).not_to receive(:_all_settings)
+    visit new_user_session_path
+    expect(page.status_code).to eq(200)
+    expect(page).to have_no_css('[data-site-wide-notification]')
+  end
+end
