@@ -18,6 +18,8 @@ Rails.application.configure do
   # config.serve_static_assets = true
   # Rails 5
   # config.static_cache_control = "public, max-age=3600"
+  # Browser specs must exercise the current source even when public/assets has a precompiled manifest.
+  config.assets.resolve_with = [:environment]
   config.public_file_server.enabled = true
   config.public_file_server.headers = {
     'Cache-Control' => 'public, max-age=3600'

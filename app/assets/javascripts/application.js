@@ -31,9 +31,26 @@
 var flip = 0;
 
 jQuery(document).ready(function() {
-	var flashNotifications = $(".flash-notifications");
+	var flashNotifications = $("[data-flash-notifications]");
 
 	if (flashNotifications.length) {
+		var siteNotice = flashNotifications.find("[data-site-wide-notification]");
+		var storageKey = "ni.dismissedSiteWideNotification";
+		function restoreSiteNotice() {
+			try {
+				if (window.sessionStorage.getItem(storageKey) === siteNotice.attr("data-site-wide-notification")) {
+					siteNotice.remove();
+				}
+			} catch (error) {
+				// Storage may be unavailable in this browser.
+			}
+		}
+
+		if (siteNotice.length) {
+			restoreSiteNotice();
+			$(window).on("pageshow", restoreSiteNotice);
+		}
+
 		var positionFlashNotifications = function() {
 			var navbarHeight = $(".navbar.fixed-top").outerHeight();
 			if (navbarHeight) {
@@ -51,7 +68,7 @@ jQuery(document).ready(function() {
 		$(window).on("resize", positionFlashNotifications);
 		$("#navbarCollapse").on("shown.bs.collapse hidden.bs.collapse", positionFlashNotifications);
 
-		flashNotifications.find(".alert").each(function(index) {
+		flashNotifications.find(".alert").not("[data-site-wide-notification]").each(function(index) {
 			var notification = $(this);
 			window.setTimeout(function() {
 				dismissFlashNotification(notification);
@@ -61,8 +78,18 @@ jQuery(document).ready(function() {
 		flashNotifications.on("click", "[data-dismiss='alert']", function(event) {
 			event.preventDefault();
 			event.stopPropagation();
-			dismissFlashNotification($(this).closest(".alert"));
+			var notification = $(this).closest(".alert");
+			if (notification.is(siteNotice)) {
+				try {
+					window.sessionStorage.setItem(storageKey, siteNotice.attr("data-site-wide-notification"));
+				} catch (error) {
+					// The close button still dismisses the notice on this page.
+				}
+			}
+			dismissFlashNotification(notification);
 		});
+		flashNotifications.addClass("flash-notifications");
+		flashNotifications.find("[data-dismiss='alert']").prop("hidden", false);
 	}
 
 	// Tooltips for Magazine list page

@@ -1,21 +1,74 @@
 <div class="page-header">
-	<h1>App Settings</h1>
+  <h1>App Settings</h1>
 </div>
-<p>Edit the settings one at a time and click save afterwards.</p>
-<p><strong>Note</strong>: The Issue price is in cents. The Subscription price is per month (in cents).</p>
-<div class="admin-settings">
-<% @settings.each do |setting| %>
-	<% name = setting.var %>
-	<% value = setting.value %>
-	<%= form_tag("#{admin_setting_path(name)}", method: "put", class: "form-inline") do %>
-	  <%= label_tag(:value, "#{name}") %>
-	  <%= number_field_tag(:value, "#{value}", class: "form-control") %>
-	  <%= submit_tag("Save", class: 'btn btn-primary') %>
-	<% end %>
 
+<%= form_tag(admin_setting_path(:site_wide_notification), method: :put) do %>
+  <table class="table table-bordered" aria-label="Site-wide notification">
+    <thead>
+      <tr><th scope="col"><%= label_tag :site_wide_notification, "Site-wide notification", class: "mb-0" %></th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>
+          <p id="notification-help">Save a message to show it on every page. Clear the field and save to turn it off.</p>
+          <div class="input-group">
+            <%= text_field_tag :value, Settings.published_site_notice&.value, id: "site_wide_notification", class: "form-control", aria: { describedby: "notification-help" } %>
+            <div class="input-group-append"><%= submit_tag "Save", class: "btn btn-primary" %></div>
+          </div>
+        </td>
+      </tr>
+    </tbody>
+  </table>
 <% end %>
-</div>
+
+<% if @settings.any? %>
+  <table class="table table-bordered" aria-label="General settings">
+    <thead>
+      <tr><th scope="col">General settings</th><th scope="col">Value</th></tr>
+    </thead>
+    <tbody>
+      <% @settings.each do |setting| %>
+        <% name = setting.var %>
+        <tr>
+          <td>
+            <%= label_tag name, name.humanize, class: "mb-0" %>
+            <% if name == "issue_price" || name == "subscription_price" %>
+              <small class="d-block"><%= name == "issue_price" ? "Cents per issue" : "Cents per month" %></small>
+            <% end %>
+          </td>
+          <td>
+            <%= form_tag(admin_setting_path(name), method: :put, class: "input-group") do %>
+              <%= number_field_tag :value, setting.value, id: name, class: "form-control" %>
+              <div class="input-group-append"><%= submit_tag "Save", class: "btn btn-outline-secondary" %></div>
+            <% end %>
+          </td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+<% end %>
+
+<table class="table table-bordered" aria-label="Read-only settings">
+  <thead>
+    <tr><th scope="col">Read-only settings</th><th scope="col">Last updated</th></tr>
+  </thead>
+  <tbody>
+    <% @read_only_names.each do |name| %>
+      <tr>
+        <td><%= link_to name.humanize.sub(/ csv\z/, ' CSV'), read_only_setting_path(name, @updated_at_by_name[name]) %></td>
+        <td>
+          <% if (updated = @updated_at_by_name[name]) %>
+            <%= time_tag updated, updated.strftime('%d %b %Y, %H:%M %Z') %>
+          <% else %>
+            Not generated yet
+          <% end %>
+        </td>
+      </tr>
+    <% end %>
+  </tbody>
+</table>
+<p>CSV exports and subscriber statistics are generated from the <%= link_to "admin dashboard", admin_root_path %>.</p>
 
 <div class="form-actions">
-	<%= link_to 'Back', admin_root_path, class: 'btn btn-outline-secondary' %>
+  <%= link_to "Back", admin_root_path, class: "btn btn-outline-secondary" %>
 </div>

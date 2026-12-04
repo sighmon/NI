@@ -211,6 +211,9 @@ GEM
       countries (> 6.0, < 9.0)
     crass (1.0.9)
     csv (3.3.7)
+    cuprite (1.0)
+      capybara (~> 3.0)
+      ferrum (~> 1.0)
     curb (1.5.1)
     daemons (1.4.1)
     dalli (4.3.12)
@@ -275,6 +278,11 @@ GEM
       logger
     faraday-net_http (3.5.0)
       net-http (~> 0.5)
+    ferrum (1.0.0)
+      addressable (~> 2.10)
+      base64 (~> 0.2)
+      concurrent-ruby (~> 1.3, >= 1.3.7)
+      websocket-driver (~> 0.9, >= 0.9.1)
     ffi (1.17.4-aarch64-linux-gnu)
     ffi (1.17.4-aarch64-linux-musl)
     ffi (1.17.4-arm-linux-gnu)
@@ -856,6 +864,7 @@ DEPENDENCIES
   comma
   country_select
   country_state_select!
+  cuprite
   curb
   daemons
   dalli (< 5)

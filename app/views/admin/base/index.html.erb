@@ -11,7 +11,7 @@
       </div>
   <% end %>
 </p>
-<p>
+<div id="subscriber_stats" class="admin-report">
   <% if @subscriber_stats %>
     <dl class='dl-horizontal'>
       <dt>Total subscribers</dt><dd><%= number_with_delimiter(@subscriber_stats['subscribers_total']) %></dd>
@@ -22,12 +22,15 @@
       <dt>Digital & paper</dt><dd><%= number_with_delimiter(@subscriber_stats['subscribers_paper_digital']) %></dd>
       <dt>Last updated</dt><dd><%= @subscriber_stats['last_updated'] or 'Never' %></dd>
     </dl>
-  <% else %>
-    <%= link_to "Generating... (click to reload)", admin_root_path, class: 'btn btn-outline-secondary' %>
   <% end %>
-  <%= link_to "Update subscriber stats", admin_users_update_csv_path(type: 'subscriber_stats'), class: 'btn btn-primary' %>
-</p>
-<p>
+  <p>
+    <% unless @subscriber_stats %>
+      <%= link_to "Generating... (click to reload)", admin_root_path, class: 'btn btn-outline-secondary' %>
+    <% end %>
+    <%= link_to "Update subscriber stats", admin_users_update_csv_path(type: 'subscriber_stats'), class: 'btn btn-primary' %>
+  </p>
+</div>
+<p id="users_csv" class="admin-report">
 	<%= link_to "Update CSV all user", admin_users_update_csv_path(type: 'users_all'), class: 'btn btn-primary' %>
 	<% if @latest_csv_date %>
 		<%= link_to "Download CSV (#{@latest_csv_date}.csv)", admin_users_download_csv_path(format: 'csv', type: 'users_all'), class: 'btn btn-info' %>
@@ -35,7 +38,7 @@
 		<%= link_to "Generating... (click to reload)", admin_root_path, class: 'btn btn-outline-secondary' %>
 	<% end %>
 </p>
-<p>
+<p id="current_digital_subscribers_csv" class="admin-report">
   <%= link_to "Update CSV current subscribers", admin_users_update_csv_path(type: 'users_current'), class: 'btn btn-primary' %>
   <% if @latest_subscribers_csv_date %>
     <%= link_to "Download CSV (#{@latest_subscribers_csv_date}.csv)", admin_users_download_csv_path(format: 'csv', type: 'users_current'), class: 'btn btn-info' %>
@@ -43,7 +46,7 @@
     <%= link_to "Generating... (click to reload)", admin_root_path, class: 'btn btn-outline-secondary' %>
   <% end %>
 </p>
-<p>
+<p id="lapsed_digital_subscribers_csv" class="admin-report">
   <%= link_to "Update CSV lapsed subscribers", admin_users_update_csv_path(type: 'users_lapsed'), class: 'btn btn-primary' %>
   <% if @latest_lapsed_csv_date %>
     <%= link_to "Download CSV (#{@latest_lapsed_csv_date}.csv)", admin_users_download_csv_path(format: 'csv', type: 'users_lapsed'), class: 'btn btn-info' %>
@@ -51,7 +54,7 @@
     <%= link_to "Generating... (click to reload)", admin_root_path, class: 'btn btn-outline-secondary' %>
   <% end %>
 </p>
-<p>
+<p id="lapsed_institution_subscribers_csv" class="admin-report">
   <%= link_to "Update CSV lapsed institution subscribers", admin_users_update_csv_path(type: 'institutions_lapsed'), class: 'btn btn-primary' %>
   <% if @latest_lapsed_institution_csv_date %>
     <%= link_to "Download CSV (#{@latest_lapsed_institution_csv_date}.csv)", admin_users_download_csv_path(format: 'csv', type: 'institutions_lapsed'), class: 'btn btn-info' %>
@@ -59,7 +62,7 @@
     <%= link_to "Generating... (click to reload)", admin_root_path, class: 'btn btn-outline-secondary' %>
   <% end %>
 </p>
-<p>
+<p id="current_paper_subscribers_csv" class="admin-report">
   <%= link_to "Update CSV paper subscribers", admin_users_update_csv_path(type: 'users_paper'), class: 'btn btn-primary' %>
   <% if @latest_paper_csv_date %>
     <%= link_to "Download CSV (#{@latest_paper_csv_date}.csv)", admin_users_download_csv_path(format: 'csv', type: 'users_paper'), class: 'btn btn-info' %>
@@ -67,7 +70,7 @@
     <%= link_to "Generating... (click to reload)", admin_root_path, class: 'btn btn-outline-secondary' %>
   <% end %>
 </p>
-<p>
+<p id="uk_export_csv" class="admin-report">
   <%= link_to "Update CSV for UK export", admin_users_update_csv_path(type: 'uk_export'), class: 'btn btn-primary' %>
   <% if @uk_export_csv_date %>
     <%= link_to "Download CSV (#{@uk_export_csv_date}.csv)", admin_users_download_csv_path(format: 'csv', type: 'uk_export'), class: 'btn btn-info' %>

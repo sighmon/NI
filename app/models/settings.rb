@@ -10,10 +10,20 @@ class Settings < RailsSettings::Base
     field :issue_price, type: :integer
     field :lapsed_digital_subscribers_csv, type: :string
     field :lapsed_institution_subscribers_csv, type: :string
+    field :site_wide_notification, type: :string
     field :subscriber_stats, type: :string
     field :subscription_price, type: :integer
     field :uk_export_csv, type: :string
     field :users_csv, type: :string
     field :users_pagination, type: :integer
   end
+
+  def self.published_site_notice
+    notice = find_by(var: 'site_wide_notification')
+    message = notice&.value
+    notice if message.is_a?(String) && message.present?
+  end
+
+  # Export and statistics jobs write these settings. The admin form only lists them.
+  ADMIN_READ_ONLY_KEY = /_csv|_stats/
 end
