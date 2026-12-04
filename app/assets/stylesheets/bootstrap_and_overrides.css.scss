@@ -455,12 +455,19 @@ a.nav-link {
 	position: relative !important;
 	margin: 0;
 	width: 100%;
+	max-height: 40vh;
+	overflow: auto;
 	padding-right: 0.9375rem;
 	padding-left: 0.9375rem;
 	border-radius: 0;
 	box-shadow: 0 0.5rem 0.5rem -0.5rem rgba(0, 0, 0, 0.18);
 	pointer-events: auto;
 	animation: flash-notification-slide-down 350ms ease-out both;
+}
+
+.flash-notifications .alert .close {
+	position: sticky;
+	top: 0;
 }
 
 @keyframes flash-notification-slide-down {

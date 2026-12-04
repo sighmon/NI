@@ -1,6 +1,7 @@
 require 'rails_helper'
 
 describe Admin::SettingsController, type: :controller do
+  include ActiveSupport::Testing::TimeHelpers
 
   context "as an admin user" do
     render_views
@@ -24,6 +25,24 @@ describe Admin::SettingsController, type: :controller do
       Settings.site_wide_notification = 'Scheduled maintenance'
       put :update, params: { id: 'site_wide_notification', value: ['Replacement'] }
       expect(response).to have_http_status(:bad_request)
+      expect(Settings.published_site_notice.value).to eq('Scheduled maintenance')
+    end
+
+    it 'republishes an unchanged notice and rejects one over the length limit' do
+      sign_in FactoryBot.create(:admin_user)
+      Settings.site_wide_notification = 'Scheduled maintenance'
+      publication = Settings.published_site_notice.updated_at
+
+      travel_to 2.seconds.from_now do
+        put :update, params: { id: 'site_wide_notification', value: 'Scheduled maintenance' }
+      end
+
+      expect(response).to redirect_to(admin_settings_path)
+      expect(Settings.published_site_notice.updated_at).to be > publication
+
+      put :update, params: { id: 'site_wide_notification', value: 'a' * (Settings::SITE_WIDE_NOTIFICATION_MAX_LENGTH + 1) }
+      expect(response).to redirect_to(admin_settings_path)
+      expect(flash[:alert]).to include(Settings::SITE_WIDE_NOTIFICATION_MAX_LENGTH.to_s)
       expect(Settings.published_site_notice.value).to eq('Scheduled maintenance')
     end
 

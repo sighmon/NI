@@ -22,6 +22,36 @@ RSpec.describe 'Site-wide notification', type: :feature do
     expect(page).to have_css(notice, text: message)
   end
 
+  it 'shows an unchanged saved message again in the same tab', js: true do
+    page.driver.url_allowlist = [%r{\Ahttp://127\.0\.0\.1:\d+/}]
+    message = 'Scheduled maintenance'
+    Settings.site_wide_notification = message
+    login_as FactoryBot.create(:admin_user), scope: :user
+    visit admin_settings_path
+    notice = '[data-site-wide-notification]'
+    within(notice) { find('button[aria-label="Close site-wide notification"]').click }
+    expect(page).to have_no_css(notice)
+
+    within("form[action='#{admin_setting_path(:site_wide_notification)}']") do
+      click_button 'Save'
+    end
+    expect(page).to have_css(notice, text: message)
+  end
+
+  it 'keeps a long pinned notice inside the viewport', js: true do
+    page.driver.url_allowlist = [%r{\Ahttp://127\.0\.0\.1:\d+/}]
+    page.current_window.resize_to(375, 500)
+    Settings.site_wide_notification = 'Scheduled maintenance tonight. ' * 40
+    visit new_user_session_path
+    expect(page.evaluate_script(<<~JS)).to be(true)
+      var notice = document.querySelector('[data-site-wide-notification]');
+      var box = notice.getBoundingClientRect();
+      return box.height <= window.innerHeight * 0.4 + 1 &&
+        box.bottom < window.innerHeight &&
+        notice.scrollHeight > notice.clientHeight;
+    JS
+  end
+
   it 'shows a published notice when the application script cannot load', js: true do
     page.driver.url_allowlist = [%r{\Ahttp://127\.0\.0\.1:\d+/(?!assets/application[^/]*\.js)}]
     page.current_window.resize_to(375, 500)

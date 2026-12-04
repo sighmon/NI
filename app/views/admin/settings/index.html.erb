@@ -10,9 +10,9 @@
     <tbody>
       <tr>
         <td>
-          <p id="notification-help">Save a message to show it on every page. Clear the field and save to turn it off.</p>
+          <p id="notification-help">Save a message to show it on every page, including a message already saved. Clear the field and save to turn it off. <%= Settings::SITE_WIDE_NOTIFICATION_MAX_LENGTH %> characters maximum.</p>
           <div class="input-group">
-            <%= text_field_tag :value, Settings.published_site_notice&.value, id: "site_wide_notification", class: "form-control", aria: { describedby: "notification-help" } %>
+            <%= text_field_tag :value, Settings.published_site_notice&.value, id: "site_wide_notification", class: "form-control", maxlength: Settings::SITE_WIDE_NOTIFICATION_MAX_LENGTH, aria: { describedby: "notification-help" } %>
             <div class="input-group-append"><%= submit_tag "Save", class: "btn btn-primary" %></div>
           </div>
         </td>

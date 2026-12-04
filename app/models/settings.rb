@@ -18,6 +18,9 @@ class Settings < RailsSettings::Base
     field :users_pagination, type: :integer
   end
 
+  # A single-line banner. Longer text would cover the page once it is pinned.
+  SITE_WIDE_NOTIFICATION_MAX_LENGTH = 500
+
   def self.published_site_notice
     notice = find_by(var: 'site_wide_notification')
     message = notice&.value
