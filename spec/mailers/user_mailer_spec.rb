@@ -1,5 +1,4 @@
 require 'rails_helper'
-include ApplicationHelper
 
 describe UserMailer, type: :mailer do
 
