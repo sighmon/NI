@@ -1,0 +1,14495 @@
+/*
+Trix 2.1.21
+Copyright © 2026 37signals, LLC
+ */
+(function (global, factory) {
+  typeof exports === 'object' && typeof module !== 'undefined' ? module.exports = factory() :
+  typeof define === 'function' && define.amd ? define(factory) :
+  (global = typeof globalThis !== 'undefined' ? globalThis : global || self, global.Trix = factory());
+})(this, (function () { 'use strict';
+
+  var name = "trix";
+  var version = "2.1.21";
+  var description = "A rich text editor for everyday writing";
+  var main = "dist/trix.umd.min.js";
+  var module = "dist/trix.esm.min.js";
+  var style = "dist/trix.css";
+  var files = [
+  	"dist/*.css",
+  	"dist/*.js",
+  	"dist/*.map",
+  	"src/{inspector,trix}/*.js"
+  ];
+  var repository = {
+  	type: "git",
+  	url: "git+https://github.com/basecamp/trix.git"
+  };
+  var keywords = [
+  	"rich text",
+  	"wysiwyg",
+  	"editor"
+  ];
+  var author = "37signals, LLC";
+  var license = "MIT";
+  var bugs = {
+  	url: "https://github.com/basecamp/trix/issues"
+  };
+  var homepage = "https://trix-editor.org/";
+  var devDependencies = {
+  	"@babel/core": "^7.16.0",
+  	"@babel/preset-env": "^7.16.4",
+  	"@rollup/plugin-babel": "^5.3.0",
+  	"@rollup/plugin-commonjs": "^22.0.2",
+  	"@rollup/plugin-json": "^4.1.0",
+  	"@rollup/plugin-node-resolve": "^13.3.0",
+  	"@web/dev-server": "^0.1.34",
+  	"@web/test-runner": "^0.20.2",
+  	"@web/test-runner-playwright": "^0.11.1",
+  	"@web/test-runner-webdriver": "^0.9.0",
+  	"babel-eslint": "^10.1.0",
+  	chokidar: "^4.0.2",
+  	concurrently: "^7.4.0",
+  	eslint: "^7.32.0",
+  	esm: "^3.2.25",
+  	idiomorph: "^0.7.3",
+  	qunit: "2.19.1",
+  	rangy: "^1.3.0",
+  	rollup: "^2.56.3",
+  	"rollup-plugin-includepaths": "^0.2.4",
+  	"rollup-plugin-terser": "^7.0.2",
+  	sass: "^1.83.0",
+  	"source-map": "^0.7.6",
+  	svgo: "^2.8.0",
+  	webdriverio: "^7.19.5"
+  };
+  var resolutions = {
+  	webdriverio: "^7.19.5",
+  	"shell-quote": "^1.8.4"
+  };
+  var scripts = {
+  	"build-css": "bin/sass-build assets/trix.scss dist/trix.css action_text-trix/app/assets/stylesheets/trix.css",
+  	"build-js": "rollup -c",
+  	"build-assets": "cp -f assets/*.html dist/",
+  	"build-ruby": "rake -C action_text-trix sync",
+  	build: "yarn run build-js && yarn run build-css && yarn run build-assets && yarn run build-ruby",
+  	watch: "rollup -c -w",
+  	lint: "eslint .",
+  	pretest: "yarn run lint && yarn run build",
+  	test: "web-test-runner",
+  	"test:watch": "web-test-runner --watch",
+  	version: "yarn build && git add action_text-trix",
+  	prerelease: "yarn version && yarn test",
+  	"release-npm": "npm adduser && npm publish",
+  	"release-ruby": "rake -C action_text-trix release",
+  	release: "yarn run release-npm && yarn run release-ruby",
+  	postrelease: "git push && git push --tags",
+  	dev: "web-dev-server --app-index index.html  --root-dir dist --node-resolve --open",
+  	start: "yarn build-assets && concurrently --kill-others --names js,css,dev-server 'yarn watch' 'yarn build-css --watch' 'yarn dev'"
+  };
+  var dependencies = {
+  	dompurify: "^3.2.5"
+  };
+  var engines = {
+  	node: ">= 18"
+  };
+  var _package = {
+  	name: name,
+  	version: version,
+  	description: description,
+  	main: main,
+  	module: module,
+  	style: style,
+  	files: files,
+  	repository: repository,
+  	keywords: keywords,
+  	author: author,
+  	license: license,
+  	bugs: bugs,
+  	homepage: homepage,
+  	devDependencies: devDependencies,
+  	resolutions: resolutions,
+  	scripts: scripts,
+  	dependencies: dependencies,
+  	engines: engines
+  };
+
+  const attachmentSelector = "[data-trix-attachment]";
+  const attachments = {
+    preview: {
+      presentation: "gallery",
+      caption: {
+        name: true,
+        size: true
+      }
+    },
+    file: {
+      caption: {
+        size: true
+      }
+    }
+  };
+
+  const attributes = {
+    default: {
+      tagName: "div",
+      parse: false
+    },
+    quote: {
+      tagName: "blockquote",
+      nestable: true
+    },
+    heading1: {
+      tagName: "h1",
+      terminal: true,
+      breakOnReturn: true,
+      group: false
+    },
+    code: {
+      tagName: "pre",
+      terminal: true,
+      htmlAttributes: ["language"],
+      text: {
+        plaintext: true
+      }
+    },
+    bulletList: {
+      tagName: "ul",
+      parse: false
+    },
+    bullet: {
+      tagName: "li",
+      listAttribute: "bulletList",
+      group: false,
+      nestable: true,
+      test(element) {
+        return tagName$1(element.parentNode) === attributes[this.listAttribute].tagName;
+      }
+    },
+    numberList: {
+      tagName: "ol",
+      parse: false
+    },
+    number: {
+      tagName: "li",
+      listAttribute: "numberList",
+      group: false,
+      nestable: true,
+      test(element) {
+        return tagName$1(element.parentNode) === attributes[this.listAttribute].tagName;
+      }
+    },
+    attachmentGallery: {
+      tagName: "div",
+      exclusive: true,
+      terminal: true,
+      parse: false,
+      group: false
+    }
+  };
+  const tagName$1 = element => {
+    var _element$tagName;
+    return element === null || element === void 0 || (_element$tagName = element.tagName) === null || _element$tagName === void 0 ? void 0 : _element$tagName.toLowerCase();
+  };
+
+  const androidVersionMatch = navigator.userAgent.match(/android\s([0-9]+.*Chrome)/i);
+  const androidVersion = androidVersionMatch && parseInt(androidVersionMatch[1]);
+  var browser$1 = {
+    // Android emits composition events when moving the cursor through existing text
+    // Introduced in Chrome 65: https://bugs.chromium.org/p/chromium/issues/detail?id=764439#c9
+    composesExistingText: /Android.*Chrome/.test(navigator.userAgent),
+    // Android 13, especially on Samsung keyboards, emits extra compositionend and beforeinput events
+    // that can make the input handler lose the current selection or enter an infinite input -> render -> input
+    // loop.
+    recentAndroid: androidVersion && androidVersion > 12,
+    samsungAndroid: androidVersion && navigator.userAgent.match(/Android.*SM-/),
+    // IE 11 activates resizing handles on editable elements that have "layout"
+    forcesObjectResizing: /Trident.*rv:11/.test(navigator.userAgent),
+    // https://www.w3.org/TR/input-events-1/ + https://www.w3.org/TR/input-events-2/
+    supportsInputEvents: typeof InputEvent !== "undefined" && ["data", "getTargetRanges", "inputType"].every(prop => prop in InputEvent.prototype)
+  };
+
+  var css$3 = {
+    attachment: "attachment",
+    attachmentCaption: "attachment__caption",
+    attachmentCaptionEditor: "attachment__caption-editor",
+    attachmentMetadata: "attachment__metadata",
+    attachmentMetadataContainer: "attachment__metadata-container",
+    attachmentName: "attachment__name",
+    attachmentProgress: "attachment__progress",
+    attachmentSize: "attachment__size",
+    attachmentToolbar: "attachment__toolbar",
+    attachmentGallery: "attachment-gallery"
+  };
+
+  var dompurify = {
+    ADD_ATTR: ["language"],
+    SAFE_FOR_XML: true,
+    RETURN_DOM: true
+  };
+
+  var lang$1 = {
+    attachFiles: "Attach Files",
+    bold: "Bold",
+    bullets: "Bullets",
+    byte: "Byte",
+    bytes: "Bytes",
+    captionPlaceholder: "Add a caption…",
+    code: "Code",
+    heading1: "Heading",
+    indent: "Increase Level",
+    italic: "Italic",
+    link: "Link",
+    numbers: "Numbers",
+    outdent: "Decrease Level",
+    quote: "Quote",
+    redo: "Redo",
+    remove: "Remove",
+    strike: "Strikethrough",
+    undo: "Undo",
+    unlink: "Unlink",
+    url: "URL",
+    urlPlaceholder: "Enter a URL…",
+    GB: "GB",
+    KB: "KB",
+    MB: "MB",
+    PB: "PB",
+    TB: "TB"
+  };
+
+  /* eslint-disable
+      no-case-declarations,
+  */
+  const sizes = [lang$1.bytes, lang$1.KB, lang$1.MB, lang$1.GB, lang$1.TB, lang$1.PB];
+  var file_size_formatting = {
+    prefix: "IEC",
+    precision: 2,
+    formatter(number) {
+      switch (number) {
+        case 0:
+          return "0 ".concat(lang$1.bytes);
+        case 1:
+          return "1 ".concat(lang$1.byte);
+        default:
+          let base;
+          if (this.prefix === "SI") {
+            base = 1000;
+          } else if (this.prefix === "IEC") {
+            base = 1024;
+          }
+          const exp = Math.floor(Math.log(number) / Math.log(base));
+          const humanSize = number / Math.pow(base, exp);
+          const string = humanSize.toFixed(this.precision);
+          const withoutInsignificantZeros = string.replace(/0*$/, "").replace(/\.$/, "");
+          return "".concat(withoutInsignificantZeros, " ").concat(sizes[exp]);
+      }
+    }
+  };
+
+  // An element with a name attribute, such as <img name="createElement">, shadows the document
+  // property of the same name. Read document properties from the document's prototype chain
+  // instead, so markup in the page can't replace them.
+  const getDocumentProperty = function (name) {
+    let doc = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : document;
+    const descriptor = findPrototypePropertyDescriptor(doc, name);
+    if (descriptor !== null && descriptor !== void 0 && descriptor.get) {
+      return descriptor.get.call(doc);
+    } else {
+      return descriptor === null || descriptor === void 0 ? void 0 : descriptor.value;
+    }
+  };
+  const callDocumentMethod = function (name) {
+    for (var _len = arguments.length, args = new Array(_len > 1 ? _len - 1 : 0), _key = 1; _key < _len; _key++) {
+      args[_key - 1] = arguments[_key];
+    }
+    return callDocumentMethodOn(document, name, ...args);
+  };
+  const callDocumentMethodOn = function (doc, name) {
+    for (var _len2 = arguments.length, args = new Array(_len2 > 2 ? _len2 - 2 : 0), _key2 = 2; _key2 < _len2; _key2++) {
+      args[_key2 - 2] = arguments[_key2];
+    }
+    return getDocumentProperty(name, doc).apply(doc, args);
+  };
+  const findPrototypePropertyDescriptor = function (object, name) {
+    let prototype = Object.getPrototypeOf(object);
+    while (prototype) {
+      const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
+      if (descriptor) {
+        return descriptor;
+      }
+      prototype = Object.getPrototypeOf(prototype);
+    }
+  };
+
+  const ZERO_WIDTH_SPACE = "\uFEFF";
+  const NON_BREAKING_SPACE = "\u00A0";
+  const OBJECT_REPLACEMENT_CHARACTER = "\uFFFC";
+
+  const extend = function (properties) {
+    for (const key in properties) {
+      const value = properties[key];
+      this[key] = value;
+    }
+    return this;
+  };
+
+  const html$2 = getDocumentProperty("documentElement");
+  const match = html$2.matches;
+  const handleEvent = function (eventName) {
+    let {
+      onElement,
+      matchingSelector,
+      withCallback,
+      inPhase,
+      preventDefault,
+      times
+    } = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+    const element = onElement ? onElement : html$2;
+    const selector = matchingSelector;
+    const useCapture = inPhase === "capturing";
+    const handler = function (event) {
+      if (times != null && --times === 0) {
+        handler.destroy();
+      }
+      const target = findClosestElementFromNode(event.target, {
+        matchingSelector: selector
+      });
+      if (target != null) {
+        withCallback === null || withCallback === void 0 || withCallback.call(target, event, target);
+        if (preventDefault) {
+          event.preventDefault();
+        }
+      }
+    };
+    handler.destroy = () => element.removeEventListener(eventName, handler, useCapture);
+    element.addEventListener(eventName, handler, useCapture);
+    return handler;
+  };
+  const handleEventOnce = function (eventName) {
+    let options = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+    options.times = 1;
+    return handleEvent(eventName, options);
+  };
+  const createEvent = function (eventName) {
+    let {
+      bubbles,
+      cancelable,
+      attributes
+    } = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+    bubbles = bubbles !== false;
+    cancelable = cancelable !== false;
+    const event = callDocumentMethod("createEvent", "Events");
+    event.initEvent(eventName, bubbles, cancelable);
+    if (attributes != null) {
+      extend.call(event, attributes);
+    }
+    return event;
+  };
+  const triggerEvent = function (eventName) {
+    let {
+      onElement,
+      bubbles,
+      cancelable,
+      attributes
+    } = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+    const element = onElement != null ? onElement : html$2;
+    const event = createEvent(eventName, {
+      bubbles,
+      cancelable,
+      attributes
+    });
+    return element.dispatchEvent(event);
+  };
+  const elementMatchesSelector = function (element, selector) {
+    if ((element === null || element === void 0 ? void 0 : element.nodeType) === 1) {
+      return match.call(element, selector);
+    }
+  };
+  const findClosestElementFromNode = function (node) {
+    let {
+      matchingSelector,
+      untilNode
+    } = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+    while (node && node.nodeType !== Node.ELEMENT_NODE) {
+      node = node.parentNode;
+    }
+    if (node == null) {
+      return;
+    }
+    if (matchingSelector != null) {
+      if (node.closest && untilNode == null) {
+        return node.closest(matchingSelector);
+      } else {
+        while (node && node !== untilNode) {
+          if (elementMatchesSelector(node, matchingSelector)) {
+            return node;
+          }
+          node = node.parentNode;
+        }
+      }
+    } else {
+      return node;
+    }
+  };
+  const findInnerElement = function (element) {
+    while ((_element = element) !== null && _element !== void 0 && _element.firstElementChild) {
+      var _element;
+      element = element.firstElementChild;
+    }
+    return element;
+  };
+  const innerElementIsActive = function (element) {
+    const activeElement = getDocumentProperty("activeElement");
+    return activeElement !== element && elementContainsNode(element, activeElement);
+  };
+  const elementContainsNode = function (element, node) {
+    if (!element || !node) {
+      return;
+    }
+    while (node) {
+      if (node === element) {
+        return true;
+      }
+      node = node.parentNode;
+    }
+  };
+  const findNodeFromContainerAndOffset = function (container, offset) {
+    if (!container) {
+      return;
+    }
+    if (container.nodeType === Node.TEXT_NODE) {
+      return container;
+    } else if (offset === 0) {
+      return container.firstChild != null ? container.firstChild : container;
+    } else {
+      return container.childNodes.item(offset - 1);
+    }
+  };
+  const findElementFromContainerAndOffset = function (container, offset) {
+    const node = findNodeFromContainerAndOffset(container, offset);
+    return findClosestElementFromNode(node);
+  };
+  const findChildIndexOfNode = function (node) {
+    var _node;
+    if (!((_node = node) !== null && _node !== void 0 && _node.parentNode)) {
+      return;
+    }
+    let childIndex = 0;
+    node = node.previousSibling;
+    while (node) {
+      childIndex++;
+      node = node.previousSibling;
+    }
+    return childIndex;
+  };
+  const removeNode = node => {
+    var _node$parentNode;
+    return node === null || node === void 0 || (_node$parentNode = node.parentNode) === null || _node$parentNode === void 0 ? void 0 : _node$parentNode.removeChild(node);
+  };
+  const walkTree = function (tree) {
+    let {
+      onlyNodesOfType,
+      usingFilter,
+      expandEntityReferences
+    } = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+    const whatToShow = (() => {
+      switch (onlyNodesOfType) {
+        case "element":
+          return NodeFilter.SHOW_ELEMENT;
+        case "text":
+          return NodeFilter.SHOW_TEXT;
+        case "comment":
+          return NodeFilter.SHOW_COMMENT;
+        default:
+          return NodeFilter.SHOW_ALL;
+      }
+    })();
+    return callDocumentMethod("createTreeWalker", tree, whatToShow, usingFilter != null ? usingFilter : null, expandEntityReferences === true);
+  };
+  const tagName = element => {
+    var _element$tagName;
+    return element === null || element === void 0 || (_element$tagName = element.tagName) === null || _element$tagName === void 0 ? void 0 : _element$tagName.toLowerCase();
+  };
+  const makeElement = function (tag) {
+    let options = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+    let key, value;
+    if (typeof tag === "object") {
+      options = tag;
+      tag = options.tagName;
+    } else {
+      options = {
+        attributes: options
+      };
+    }
+    const element = callDocumentMethod("createElement", tag);
+    if (options.editable != null) {
+      if (options.attributes == null) {
+        options.attributes = {};
+      }
+      options.attributes.contenteditable = options.editable;
+    }
+    if (options.attributes) {
+      for (key in options.attributes) {
+        value = options.attributes[key];
+        element.setAttribute(key, value);
+      }
+    }
+    if (options.style) {
+      for (key in options.style) {
+        value = options.style[key];
+        element.style[key] = value;
+      }
+    }
+    if (options.data) {
+      for (key in options.data) {
+        value = options.data[key];
+        element.dataset[key] = value;
+      }
+    }
+    if (options.className) {
+      options.className.split(" ").forEach(className => {
+        element.classList.add(className);
+      });
+    }
+    if (options.textContent) {
+      element.textContent = options.textContent;
+    }
+    if (options.childNodes) {
+      [].concat(options.childNodes).forEach(childNode => {
+        element.appendChild(childNode);
+      });
+    }
+    return element;
+  };
+  let blockTagNames = undefined;
+  const getBlockTagNames = function () {
+    if (blockTagNames != null) {
+      return blockTagNames;
+    }
+    blockTagNames = [];
+    for (const key in attributes) {
+      const attributes$1 = attributes[key];
+      if (attributes$1.tagName) {
+        blockTagNames.push(attributes$1.tagName);
+      }
+    }
+    return blockTagNames;
+  };
+  const nodeIsBlockContainer = node => nodeIsBlockStartComment(node === null || node === void 0 ? void 0 : node.firstChild);
+  const nodeProbablyIsBlockContainer = function (node) {
+    return getBlockTagNames().includes(tagName(node)) && !getBlockTagNames().includes(tagName(node.firstChild));
+  };
+  const nodeIsBlockStart = function (node) {
+    let {
+      strict
+    } = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {
+      strict: true
+    };
+    if (strict) {
+      return nodeIsBlockStartComment(node);
+    } else {
+      return nodeIsBlockStartComment(node) || !nodeIsBlockStartComment(node.firstChild) && nodeProbablyIsBlockContainer(node);
+    }
+  };
+  const nodeIsBlockStartComment = node => nodeIsCommentNode(node) && (node === null || node === void 0 ? void 0 : node.data) === "block";
+  const nodeIsCommentNode = node => (node === null || node === void 0 ? void 0 : node.nodeType) === Node.COMMENT_NODE;
+  const nodeIsCursorTarget = function (node) {
+    let {
+      name
+    } = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+    if (!node) {
+      return;
+    }
+    if (nodeIsTextNode(node)) {
+      if (node.data === ZERO_WIDTH_SPACE) {
+        if (name) {
+          return node.parentNode.dataset.trixCursorTarget === name;
+        } else {
+          return true;
+        }
+      }
+    } else {
+      return nodeIsCursorTarget(node.firstChild);
+    }
+  };
+  const nodeIsAttachmentElement = node => elementMatchesSelector(node, attachmentSelector);
+  const nodeIsEmptyTextNode = node => nodeIsTextNode(node) && (node === null || node === void 0 ? void 0 : node.data) === "";
+  const nodeIsTextNode = node => (node === null || node === void 0 ? void 0 : node.nodeType) === Node.TEXT_NODE;
+
+  const input = {
+    level2Enabled: true,
+    getLevel() {
+      if (this.level2Enabled && browser$1.supportsInputEvents) {
+        return 2;
+      } else {
+        return 0;
+      }
+    },
+    pickFiles(callback) {
+      const input = makeElement("input", {
+        type: "file",
+        multiple: true,
+        hidden: true,
+        id: this.fileInputId
+      });
+      input.addEventListener("change", () => {
+        callback(input.files);
+        removeNode(input);
+      });
+      removeNode(callDocumentMethod("getElementById", this.fileInputId));
+      getDocumentProperty("body").appendChild(input);
+      input.click();
+    }
+  };
+
+  var key_names = {
+    8: "backspace",
+    9: "tab",
+    13: "return",
+    27: "escape",
+    37: "left",
+    39: "right",
+    46: "delete",
+    68: "d",
+    72: "h",
+    79: "o"
+  };
+
+  var parser = {
+    removeBlankTableCells: false,
+    tableCellSeparator: " | ",
+    tableRowSeparator: "\n"
+  };
+
+  var text_attributes = {
+    bold: {
+      tagName: "strong",
+      inheritable: true,
+      parser(element) {
+        const style = window.getComputedStyle(element);
+        return style.fontWeight === "bold" || style.fontWeight >= 600;
+      }
+    },
+    italic: {
+      tagName: "em",
+      inheritable: true,
+      parser(element) {
+        const style = window.getComputedStyle(element);
+        return style.fontStyle === "italic";
+      }
+    },
+    href: {
+      groupTagName: "a",
+      parser(element) {
+        const matchingSelector = "a:not(".concat(attachmentSelector, ")");
+        const link = element.closest(matchingSelector);
+        if (link) {
+          return link.getAttribute("href");
+        }
+      }
+    },
+    strike: {
+      tagName: "del",
+      inheritable: true
+    },
+    frozen: {
+      style: {
+        backgroundColor: "highlight"
+      }
+    }
+  };
+
+  var toolbar = {
+    getDefaultHTML() {
+      return "<div class=\"trix-button-row\">\n      <span class=\"trix-button-group trix-button-group--text-tools\" data-trix-button-group=\"text-tools\">\n        <button type=\"button\" class=\"trix-button trix-button--icon trix-button--icon-bold\" data-trix-attribute=\"bold\" data-trix-key=\"b\" title=\"".concat(lang$1.bold, "\" tabindex=\"-1\">").concat(lang$1.bold, "</button>\n        <button type=\"button\" class=\"trix-button trix-button--icon trix-button--icon-italic\" data-trix-attribute=\"italic\" data-trix-key=\"i\" title=\"").concat(lang$1.italic, "\" tabindex=\"-1\">").concat(lang$1.italic, "</button>\n        <button type=\"button\" class=\"trix-button trix-button--icon trix-button--icon-strike\" data-trix-attribute=\"strike\" title=\"").concat(lang$1.strike, "\" tabindex=\"-1\">").concat(lang$1.strike, "</button>\n        <button type=\"button\" class=\"trix-button trix-button--icon trix-button--icon-link\" data-trix-attribute=\"href\" data-trix-action=\"link\" data-trix-key=\"k\" title=\"").concat(lang$1.link, "\" tabindex=\"-1\">").concat(lang$1.link, "</button>\n      </span>\n\n      <span class=\"trix-button-group trix-button-group--block-tools\" data-trix-button-group=\"block-tools\">\n        <button type=\"button\" class=\"trix-button trix-button--icon trix-button--icon-heading-1\" data-trix-attribute=\"heading1\" title=\"").concat(lang$1.heading1, "\" tabindex=\"-1\">").concat(lang$1.heading1, "</button>\n        <button type=\"button\" class=\"trix-button trix-button--icon trix-button--icon-quote\" data-trix-attribute=\"quote\" title=\"").concat(lang$1.quote, "\" tabindex=\"-1\">").concat(lang$1.quote, "</button>\n        <button type=\"button\" class=\"trix-button trix-button--icon trix-button--icon-code\" data-trix-attribute=\"code\" title=\"").concat(lang$1.code, "\" tabindex=\"-1\">").concat(lang$1.code, "</button>\n        <button type=\"button\" class=\"trix-button trix-button--icon trix-button--icon-bullet-list\" data-trix-attribute=\"bullet\" title=\"").concat(lang$1.bullets, "\" tabindex=\"-1\">").concat(lang$1.bullets, "</button>\n        <button type=\"button\" class=\"trix-button trix-button--icon trix-button--icon-number-list\" data-trix-attribute=\"number\" title=\"").concat(lang$1.numbers, "\" tabindex=\"-1\">").concat(lang$1.numbers, "</button>\n        <button type=\"button\" class=\"trix-button trix-button--icon trix-button--icon-decrease-nesting-level\" data-trix-action=\"decreaseNestingLevel\" title=\"").concat(lang$1.outdent, "\" tabindex=\"-1\">").concat(lang$1.outdent, "</button>\n        <button type=\"button\" class=\"trix-button trix-button--icon trix-button--icon-increase-nesting-level\" data-trix-action=\"increaseNestingLevel\" title=\"").concat(lang$1.indent, "\" tabindex=\"-1\">").concat(lang$1.indent, "</button>\n      </span>\n\n      <span class=\"trix-button-group trix-button-group--file-tools\" data-trix-button-group=\"file-tools\">\n        <button type=\"button\" class=\"trix-button trix-button--icon trix-button--icon-attach\" data-trix-action=\"attachFiles\" title=\"").concat(lang$1.attachFiles, "\" tabindex=\"-1\">").concat(lang$1.attachFiles, "</button>\n      </span>\n\n      <span class=\"trix-button-group-spacer\"></span>\n\n      <span class=\"trix-button-group trix-button-group--history-tools\" data-trix-button-group=\"history-tools\">\n        <button type=\"button\" class=\"trix-button trix-button--icon trix-button--icon-undo\" data-trix-action=\"undo\" data-trix-key=\"z\" title=\"").concat(lang$1.undo, "\" tabindex=\"-1\">").concat(lang$1.undo, "</button>\n        <button type=\"button\" class=\"trix-button trix-button--icon trix-button--icon-redo\" data-trix-action=\"redo\" data-trix-key=\"shift+z\" title=\"").concat(lang$1.redo, "\" tabindex=\"-1\">").concat(lang$1.redo, "</button>\n      </span>\n    </div>\n\n    <div class=\"trix-dialogs\" data-trix-dialogs>\n      <div class=\"trix-dialog trix-dialog--link\" data-trix-dialog=\"href\" data-trix-dialog-attribute=\"href\">\n        <div class=\"trix-dialog__link-fields\">\n          <input type=\"url\" name=\"href\" class=\"trix-input trix-input--dialog\" placeholder=\"").concat(lang$1.urlPlaceholder, "\" aria-label=\"").concat(lang$1.url, "\" data-trix-validate-href required data-trix-input>\n          <div class=\"trix-button-group\">\n            <input type=\"button\" class=\"trix-button trix-button--dialog\" value=\"").concat(lang$1.link, "\" data-trix-method=\"setAttribute\">\n            <input type=\"button\" class=\"trix-button trix-button--dialog\" value=\"").concat(lang$1.unlink, "\" data-trix-method=\"removeAttribute\">\n          </div>\n        </div>\n      </div>\n    </div>");
+    }
+  };
+
+  const undo = {
+    interval: 5000
+  };
+
+  var config = /*#__PURE__*/Object.freeze({
+    __proto__: null,
+    attachments: attachments,
+    blockAttributes: attributes,
+    browser: browser$1,
+    css: css$3,
+    dompurify: dompurify,
+    fileSize: file_size_formatting,
+    input: input,
+    keyNames: key_names,
+    lang: lang$1,
+    parser: parser,
+    textAttributes: text_attributes,
+    toolbar: toolbar,
+    undo: undo
+  });
+
+  class BasicObject {
+    static proxyMethod(expression) {
+      const {
+        name,
+        toMethod,
+        toProperty,
+        optional
+      } = parseProxyMethodExpression(expression);
+      this.prototype[name] = function () {
+        let subject;
+        let object;
+        if (toMethod) {
+          if (optional) {
+            var _this$toMethod;
+            object = (_this$toMethod = this[toMethod]) === null || _this$toMethod === void 0 ? void 0 : _this$toMethod.call(this);
+          } else {
+            object = this[toMethod]();
+          }
+        } else if (toProperty) {
+          object = this[toProperty];
+        }
+        if (optional) {
+          var _object;
+          subject = (_object = object) === null || _object === void 0 ? void 0 : _object[name];
+          if (subject) {
+            return apply$1.call(subject, object, arguments);
+          }
+        } else {
+          subject = object[name];
+          return apply$1.call(subject, object, arguments);
+        }
+      };
+    }
+  }
+  const parseProxyMethodExpression = function (expression) {
+    const match = expression.match(proxyMethodExpressionPattern);
+    if (!match) {
+      throw new Error("can't parse @proxyMethod expression: ".concat(expression));
+    }
+    const args = {
+      name: match[4]
+    };
+    if (match[2] != null) {
+      args.toMethod = match[1];
+    } else {
+      args.toProperty = match[1];
+    }
+    if (match[3] != null) {
+      args.optional = true;
+    }
+    return args;
+  };
+  const {
+    apply: apply$1
+  } = Function.prototype;
+  const proxyMethodExpressionPattern = new RegExp("\
+^\
+(.+?)\
+(\\(\\))?\
+(\\?)?\
+\\.\
+(.+?)\
+$\
+");
+
+  var _Array$from, _$codePointAt$1, _$1, _String$fromCodePoint;
+  class UTF16String extends BasicObject {
+    static box() {
+      let value = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : "";
+      if (value instanceof this) {
+        return value;
+      } else {
+        return this.fromUCS2String(value === null || value === void 0 ? void 0 : value.toString());
+      }
+    }
+    static fromUCS2String(ucs2String) {
+      return new this(ucs2String, ucs2decode(ucs2String));
+    }
+    static fromCodepoints(codepoints) {
+      return new this(ucs2encode(codepoints), codepoints);
+    }
+    constructor(ucs2String, codepoints) {
+      super(...arguments);
+      this.ucs2String = ucs2String;
+      this.codepoints = codepoints;
+      this.length = this.codepoints.length;
+      this.ucs2Length = this.ucs2String.length;
+    }
+    offsetToUCS2Offset(offset) {
+      return ucs2encode(this.codepoints.slice(0, Math.max(0, offset))).length;
+    }
+    offsetFromUCS2Offset(ucs2Offset) {
+      return ucs2decode(this.ucs2String.slice(0, Math.max(0, ucs2Offset))).length;
+    }
+    slice() {
+      return this.constructor.fromCodepoints(this.codepoints.slice(...arguments));
+    }
+    charAt(offset) {
+      return this.slice(offset, offset + 1);
+    }
+    isEqualTo(value) {
+      return this.constructor.box(value).ucs2String === this.ucs2String;
+    }
+    toJSON() {
+      return this.ucs2String;
+    }
+    getCacheKey() {
+      return this.ucs2String;
+    }
+    toString() {
+      return this.ucs2String;
+    }
+  }
+  const hasArrayFrom = ((_Array$from = Array.from) === null || _Array$from === void 0 ? void 0 : _Array$from.call(Array, "\ud83d\udc7c").length) === 1;
+  const hasStringCodePointAt$1 = ((_$codePointAt$1 = (_$1 = " ").codePointAt) === null || _$codePointAt$1 === void 0 ? void 0 : _$codePointAt$1.call(_$1, 0)) != null;
+  const hasStringFromCodePoint = ((_String$fromCodePoint = String.fromCodePoint) === null || _String$fromCodePoint === void 0 ? void 0 : _String$fromCodePoint.call(String, 32, 128124)) === " \ud83d\udc7c";
+
+  // UCS-2 conversion helpers ported from Mathias Bynens' Punycode.js:
+  // https://github.com/bestiejs/punycode.js#punycodeucs2
+
+  let ucs2decode, ucs2encode;
+
+  // Creates an array containing the numeric code points of each Unicode
+  // character in the string. While JavaScript uses UCS-2 internally,
+  // this function will convert a pair of surrogate halves (each of which
+  // UCS-2 exposes as separate characters) into a single code point,
+  // matching UTF-16.
+  if (hasArrayFrom && hasStringCodePointAt$1) {
+    ucs2decode = string => Array.from(string).map(char => char.codePointAt(0));
+  } else {
+    ucs2decode = function (string) {
+      const output = [];
+      let counter = 0;
+      const {
+        length
+      } = string;
+      while (counter < length) {
+        let value = string.charCodeAt(counter++);
+        if (0xd800 <= value && value <= 0xdbff && counter < length) {
+          // high surrogate, and there is a next character
+          const extra = string.charCodeAt(counter++);
+          if ((extra & 0xfc00) === 0xdc00) {
+            // low surrogate
+            value = ((value & 0x3ff) << 10) + (extra & 0x3ff) + 0x10000;
+          } else {
+            // unmatched surrogate; only append this code unit, in case the
+            // next code unit is the high surrogate of a surrogate pair
+            counter--;
+          }
+        }
+        output.push(value);
+      }
+      return output;
+    };
+  }
+
+  // Creates a string based on an array of numeric code points.
+  if (hasStringFromCodePoint) {
+    ucs2encode = array => String.fromCodePoint(...Array.from(array || []));
+  } else {
+    ucs2encode = function (array) {
+      const characters = (() => {
+        const result = [];
+        Array.from(array).forEach(value => {
+          let output = "";
+          if (value > 0xffff) {
+            value -= 0x10000;
+            output += String.fromCharCode(value >>> 10 & 0x3ff | 0xd800);
+            value = 0xdc00 | value & 0x3ff;
+          }
+          result.push(output + String.fromCharCode(value));
+        });
+        return result;
+      })();
+      return characters.join("");
+    };
+  }
+
+  let id$2 = 0;
+  class TrixObject extends BasicObject {
+    static fromJSONString(jsonString) {
+      return this.fromJSON(JSON.parse(jsonString));
+    }
+    constructor() {
+      super(...arguments);
+      this.id = ++id$2;
+    }
+    hasSameConstructorAs(object) {
+      return this.constructor === (object === null || object === void 0 ? void 0 : object.constructor);
+    }
+    isEqualTo(object) {
+      return this === object;
+    }
+    inspect() {
+      const parts = [];
+      const contents = this.contentsForInspection() || {};
+      for (const key in contents) {
+        const value = contents[key];
+        parts.push("".concat(key, "=").concat(value));
+      }
+      return "#<".concat(this.constructor.name, ":").concat(this.id).concat(parts.length ? " ".concat(parts.join(", ")) : "", ">");
+    }
+    contentsForInspection() {}
+    toJSONString() {
+      return JSON.stringify(this);
+    }
+    toUTF16String() {
+      return UTF16String.box(this);
+    }
+    getCacheKey() {
+      return this.id.toString();
+    }
+  }
+
+  /* eslint-disable
+      id-length,
+  */
+  const arraysAreEqual = function () {
+    let a = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : [];
+    let b = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : [];
+    if (a.length !== b.length) {
+      return false;
+    }
+    for (let index = 0; index < a.length; index++) {
+      const value = a[index];
+      if (value !== b[index]) {
+        return false;
+      }
+    }
+    return true;
+  };
+  const arrayStartsWith = function () {
+    let a = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : [];
+    let b = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : [];
+    return arraysAreEqual(a.slice(0, b.length), b);
+  };
+  const spliceArray = function (array) {
+    const result = array.slice(0);
+    for (var _len = arguments.length, args = new Array(_len > 1 ? _len - 1 : 0), _key = 1; _key < _len; _key++) {
+      args[_key - 1] = arguments[_key];
+    }
+    result.splice(...args);
+    return result;
+  };
+  const summarizeArrayChange = function () {
+    let oldArray = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : [];
+    let newArray = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : [];
+    const added = [];
+    const removed = [];
+    const existingValues = new Set();
+    oldArray.forEach(value => {
+      existingValues.add(value);
+    });
+    const currentValues = new Set();
+    newArray.forEach(value => {
+      currentValues.add(value);
+      if (!existingValues.has(value)) {
+        added.push(value);
+      }
+    });
+    oldArray.forEach(value => {
+      if (!currentValues.has(value)) {
+        removed.push(value);
+      }
+    });
+    return {
+      added,
+      removed
+    };
+  };
+
+  // https://github.com/mathiasbynens/unicode-2.1.8/blob/master/Bidi_Class/Right_To_Left/regex.js
+  const RTL_PATTERN = /[\u05BE\u05C0\u05C3\u05D0-\u05EA\u05F0-\u05F4\u061B\u061F\u0621-\u063A\u0640-\u064A\u066D\u0671-\u06B7\u06BA-\u06BE\u06C0-\u06CE\u06D0-\u06D5\u06E5\u06E6\u200F\u202B\u202E\uFB1F-\uFB28\uFB2A-\uFB36\uFB38-\uFB3C\uFB3E\uFB40\uFB41\uFB43\uFB44\uFB46-\uFBB1\uFBD3-\uFD3D\uFD50-\uFD8F\uFD92-\uFDC7\uFDF0-\uFDFB\uFE70-\uFE72\uFE74\uFE76-\uFEFC]/;
+  const getDirection = function () {
+    const input = makeElement("input", {
+      dir: "auto",
+      name: "x",
+      dirName: "x.dir"
+    });
+    const textArea = makeElement("textarea", {
+      dir: "auto",
+      name: "y",
+      dirName: "y.dir"
+    });
+    const form = makeElement("form");
+    form.appendChild(input);
+    form.appendChild(textArea);
+    const supportsDirName = function () {
+      try {
+        return new FormData(form).has(textArea.dirName);
+      } catch (error) {
+        return false;
+      }
+    }();
+    const supportsDirSelector = function () {
+      try {
+        return input.matches(":dir(ltr),:dir(rtl)");
+      } catch (error) {
+        return false;
+      }
+    }();
+    if (supportsDirName) {
+      return function (string) {
+        textArea.value = string;
+        return new FormData(form).get(textArea.dirName);
+      };
+    } else if (supportsDirSelector) {
+      return function (string) {
+        input.value = string;
+        if (input.matches(":dir(rtl)")) {
+          return "rtl";
+        } else {
+          return "ltr";
+        }
+      };
+    } else {
+      return function (string) {
+        const char = string.trim().charAt(0);
+        if (RTL_PATTERN.test(char)) {
+          return "rtl";
+        } else {
+          return "ltr";
+        }
+      };
+    }
+  }();
+
+  let allAttributeNames = null;
+  let blockAttributeNames = null;
+  let textAttributeNames = null;
+  let listAttributeNames = null;
+  const getAllAttributeNames = () => {
+    if (!allAttributeNames) {
+      allAttributeNames = getTextAttributeNames().concat(getBlockAttributeNames());
+    }
+    return allAttributeNames;
+  };
+  const getBlockConfig = attributeName => attributes[attributeName];
+  const getBlockAttributeNames = () => {
+    if (!blockAttributeNames) {
+      blockAttributeNames = Object.keys(attributes);
+    }
+    return blockAttributeNames;
+  };
+  const getTextConfig = attributeName => text_attributes[attributeName];
+  const getTextAttributeNames = () => {
+    if (!textAttributeNames) {
+      textAttributeNames = Object.keys(text_attributes);
+    }
+    return textAttributeNames;
+  };
+  const getListAttributeNames = () => {
+    if (!listAttributeNames) {
+      listAttributeNames = [];
+      for (const key in attributes) {
+        const {
+          listAttribute
+        } = attributes[key];
+        if (listAttribute != null) {
+          listAttributeNames.push(listAttribute);
+        }
+      }
+    }
+    return listAttributeNames;
+  };
+
+  /* eslint-disable
+  */
+  const installDefaultCSSForTagName = function (tagName, defaultCSS) {
+    const styleElement = insertStyleElementForTagName(tagName);
+    styleElement.textContent = defaultCSS.replace(/%t/g, tagName);
+  };
+  const insertStyleElementForTagName = function (tagName) {
+    const element = callDocumentMethod("createElement", "style");
+    element.setAttribute("type", "text/css");
+    element.setAttribute("data-tag-name", tagName.toLowerCase());
+    const nonce = getCSPNonce();
+    if (nonce) {
+      element.setAttribute("nonce", nonce);
+    }
+    const head = getDocumentProperty("head");
+    head.insertBefore(element, head.firstChild);
+    return element;
+  };
+  const getCSPNonce = function () {
+    const element = getMetaElement("trix-csp-nonce") || getMetaElement("csp-nonce");
+    if (element) {
+      const {
+        nonce,
+        content
+      } = element;
+      return nonce == "" ? content : nonce;
+    }
+  };
+  const getMetaElement = name => getDocumentProperty("head").querySelector("meta[name=".concat(name, "]"));
+
+  const testTransferData = {
+    "application/x-trix-feature-detection": "test"
+  };
+  const dataTransferIsPlainText = function (dataTransfer) {
+    const text = dataTransfer.getData("text/plain");
+    const html = dataTransfer.getData("text/html");
+    if (text && html) {
+      const {
+        body
+      } = new DOMParser().parseFromString(html, "text/html");
+      if (body.textContent === text) {
+        return !body.querySelector("*");
+      }
+    } else {
+      return text === null || text === void 0 ? void 0 : text.length;
+    }
+  };
+  const dataTransferIsMsOfficePaste = _ref => {
+    let {
+      dataTransfer
+    } = _ref;
+    return dataTransfer.types.includes("Files") && dataTransfer.types.includes("text/html") && dataTransfer.getData("text/html").includes("urn:schemas-microsoft-com:office:office");
+  };
+  const dataTransferIsWritable = function (dataTransfer) {
+    if (!(dataTransfer !== null && dataTransfer !== void 0 && dataTransfer.setData)) return false;
+    for (const key in testTransferData) {
+      const value = testTransferData[key];
+      try {
+        dataTransfer.setData(key, value);
+        if (!dataTransfer.getData(key) === value) return false;
+      } catch (error) {
+        return false;
+      }
+    }
+    return true;
+  };
+  const keyEventIsKeyboardCommand = function () {
+    if (/Mac|^iP/.test(navigator.platform)) {
+      return event => event.metaKey;
+    } else {
+      return event => event.ctrlKey;
+    }
+  }();
+  function shouldRenderInmmediatelyToDealWithIOSDictation(inputEvent) {
+    if (/iPhone|iPad/.test(navigator.userAgent)) {
+      // Handle garbled content and duplicated newlines when using dictation on iOS 18+. Upon dictation completion, iOS sends
+      // the list of insertText / insertParagraph events in a quick sequence. If we don't render
+      // the editor synchronously, the internal range fails to update and results in garbled content or duplicated newlines.
+      //
+      // This workaround is necessary because iOS doesn't send composing events as expected while dictating:
+      // https://bugs.webkit.org/show_bug.cgi?id=261764
+      return !inputEvent.inputType || inputEvent.inputType === "insertParagraph";
+    } else {
+      return false;
+    }
+  }
+
+  const defer = fn => setTimeout(fn, 1);
+
+  /* eslint-disable
+      id-length,
+  */
+  const copyObject = function () {
+    let object = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
+    const result = {};
+    for (const key in object) {
+      const value = object[key];
+      result[key] = value;
+    }
+    return result;
+  };
+  const objectsAreEqual = function () {
+    let a = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
+    let b = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+    if (Object.keys(a).length !== Object.keys(b).length) {
+      return false;
+    }
+    for (const key in a) {
+      const value = a[key];
+      if (value !== b[key]) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const normalizeRange = function (range) {
+    if (range == null) return;
+    if (!Array.isArray(range)) {
+      range = [range, range];
+    }
+    return [copyValue(range[0]), copyValue(range[1] != null ? range[1] : range[0])];
+  };
+  const rangeIsCollapsed = function (range) {
+    if (range == null) return;
+    const [start, end] = normalizeRange(range);
+    return rangeValuesAreEqual(start, end);
+  };
+  const rangesAreEqual = function (leftRange, rightRange) {
+    if (leftRange == null || rightRange == null) return;
+    const [leftStart, leftEnd] = normalizeRange(leftRange);
+    const [rightStart, rightEnd] = normalizeRange(rightRange);
+    return rangeValuesAreEqual(leftStart, rightStart) && rangeValuesAreEqual(leftEnd, rightEnd);
+  };
+  const copyValue = function (value) {
+    if (typeof value === "number") {
+      return value;
+    } else {
+      return copyObject(value);
+    }
+  };
+  const rangeValuesAreEqual = function (left, right) {
+    if (typeof left === "number") {
+      return left === right;
+    } else {
+      return objectsAreEqual(left, right);
+    }
+  };
+
+  class SelectionChangeObserver extends BasicObject {
+    constructor() {
+      super(...arguments);
+      this.update = this.update.bind(this);
+      this.selectionManagers = [];
+    }
+    start() {
+      if (!this.started) {
+        this.started = true;
+        callDocumentMethod("addEventListener", "selectionchange", this.update, true);
+      }
+    }
+    stop() {
+      if (this.started) {
+        this.started = false;
+        return callDocumentMethod("removeEventListener", "selectionchange", this.update, true);
+      }
+    }
+    registerSelectionManager(selectionManager) {
+      if (!this.selectionManagers.includes(selectionManager)) {
+        this.selectionManagers.push(selectionManager);
+        return this.start();
+      }
+    }
+    unregisterSelectionManager(selectionManager) {
+      this.selectionManagers = this.selectionManagers.filter(sm => sm !== selectionManager);
+      if (this.selectionManagers.length === 0) {
+        return this.stop();
+      }
+    }
+    notifySelectionManagersOfSelectionChange() {
+      return this.selectionManagers.map(selectionManager => selectionManager.selectionDidChange());
+    }
+    update() {
+      this.notifySelectionManagersOfSelectionChange();
+    }
+    reset() {
+      this.update();
+    }
+  }
+  const selectionChangeObserver = new SelectionChangeObserver();
+  const getDOMSelection = function () {
+    const selection = window.getSelection();
+    if (selection.rangeCount > 0) {
+      return selection;
+    }
+  };
+  const getDOMRange = function () {
+    var _getDOMSelection;
+    const domRange = (_getDOMSelection = getDOMSelection()) === null || _getDOMSelection === void 0 ? void 0 : _getDOMSelection.getRangeAt(0);
+    if (domRange) {
+      if (!domRangeIsPrivate(domRange)) {
+        return domRange;
+      }
+    }
+  };
+  const setDOMRange = function (domRange) {
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(domRange);
+    return selectionChangeObserver.update();
+  };
+
+  // In Firefox, clicking certain <input> elements changes the selection to a
+  // private element used to draw its UI. Attempting to access properties of those
+  // elements throws an error.
+  // https://bugzilla.mozilla.org/show_bug.cgi?id=208427
+  const domRangeIsPrivate = domRange => nodeIsPrivate(domRange.startContainer) || nodeIsPrivate(domRange.endContainer);
+  const nodeIsPrivate = node => !Object.getPrototypeOf(node);
+
+  /* eslint-disable
+      id-length,
+      no-useless-escape,
+  */
+  const normalizeSpaces = string => string.replace(new RegExp("".concat(ZERO_WIDTH_SPACE), "g"), "").replace(new RegExp("".concat(NON_BREAKING_SPACE), "g"), " ");
+  const normalizeNewlines = string => string.replace(/\r\n?/g, "\n");
+  const breakableWhitespacePattern = new RegExp("[^\\S".concat(NON_BREAKING_SPACE, "]"));
+  const squishBreakableWhitespace = string => string
+  // Replace all breakable whitespace characters with a space
+  .replace(new RegExp("".concat(breakableWhitespacePattern.source), "g"), " ")
+  // Replace two or more spaces with a single space
+  .replace(/\ {2,}/g, " ");
+  const summarizeStringChange = function (oldString, newString) {
+    let added, removed;
+    oldString = UTF16String.box(oldString);
+    newString = UTF16String.box(newString);
+    if (newString.length < oldString.length) {
+      [removed, added] = utf16StringDifferences(oldString, newString);
+    } else {
+      [added, removed] = utf16StringDifferences(newString, oldString);
+    }
+    return {
+      added,
+      removed
+    };
+  };
+  const utf16StringDifferences = function (a, b) {
+    if (a.isEqualTo(b)) {
+      return ["", ""];
+    }
+    const diffA = utf16StringDifference(a, b);
+    const {
+      length
+    } = diffA.utf16String;
+    let diffB;
+    if (length) {
+      const {
+        offset
+      } = diffA;
+      const codepoints = a.codepoints.slice(0, offset).concat(a.codepoints.slice(offset + length));
+      diffB = utf16StringDifference(b, UTF16String.fromCodepoints(codepoints));
+    } else {
+      diffB = utf16StringDifference(b, a);
+    }
+    return [diffA.utf16String.toString(), diffB.utf16String.toString()];
+  };
+  const utf16StringDifference = function (a, b) {
+    let leftIndex = 0;
+    let rightIndexA = a.length;
+    let rightIndexB = b.length;
+    while (leftIndex < rightIndexA && a.charAt(leftIndex).isEqualTo(b.charAt(leftIndex))) {
+      leftIndex++;
+    }
+    while (rightIndexA > leftIndex + 1 && a.charAt(rightIndexA - 1).isEqualTo(b.charAt(rightIndexB - 1))) {
+      rightIndexA--;
+      rightIndexB--;
+    }
+    return {
+      utf16String: a.slice(leftIndex, rightIndexA),
+      offset: leftIndex
+    };
+  };
+  const angleBracketEscapes = {
+    "<": "\\u003c",
+    ">": "\\u003e"
+  };
+
+  // Escapes "<" and ">" in JSON text as "\u003c" and "\u003e". In JSON they can only occur
+  // inside string literals, where the escapes spell the same characters, so JSON.parse reads
+  // the result back to the same value.
+  //
+  // This keeps sequences such as "</style>", "-->" and "]]>" out of the HTML attributes Trix
+  // stores JSON in: DOMPurify's SAFE_FOR_XML mode drops any attribute containing one, and it
+  // does so before honoring the hook that keeps data-trix-* attributes.
+  const escapeAngleBracketsInJSON = json => json.replace(/[<>]/g, bracket => angleBracketEscapes[bracket]);
+
+  class Hash extends TrixObject {
+    static fromCommonAttributesOfObjects() {
+      let objects = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : [];
+      if (!objects.length) {
+        return new this();
+      }
+      let hash = box(objects[0]);
+      let keys = hash.getKeys();
+      objects.slice(1).forEach(object => {
+        keys = hash.getKeysCommonToHash(box(object));
+        hash = hash.slice(keys);
+      });
+      return hash;
+    }
+    static box(values) {
+      return box(values);
+    }
+    constructor() {
+      let values = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
+      super(...arguments);
+      this.values = copy(values);
+    }
+    add(key, value) {
+      return this.merge(object(key, value));
+    }
+    remove(key) {
+      return new Hash(copy(this.values, key));
+    }
+    get(key) {
+      return this.values[key];
+    }
+    has(key) {
+      return key in this.values;
+    }
+    merge(values) {
+      return new Hash(merge(this.values, unbox(values)));
+    }
+    slice(keys) {
+      const values = {};
+      Array.from(keys).forEach(key => {
+        if (this.has(key)) {
+          values[key] = this.values[key];
+        }
+      });
+      return new Hash(values);
+    }
+    getKeys() {
+      return Object.keys(this.values);
+    }
+    getKeysCommonToHash(hash) {
+      hash = box(hash);
+      return this.getKeys().filter(key => this.values[key] === hash.values[key]);
+    }
+    isEqualTo(values) {
+      return arraysAreEqual(this.toArray(), box(values).toArray());
+    }
+    isEmpty() {
+      return this.getKeys().length === 0;
+    }
+    toArray() {
+      if (!this.array) {
+        const result = [];
+        for (const key in this.values) {
+          const value = this.values[key];
+          result.push(result.push(key, value));
+        }
+        this.array = result.slice(0);
+      }
+      return this.array;
+    }
+    toObject() {
+      return copy(this.values);
+    }
+    toJSON() {
+      return this.toObject();
+    }
+    contentsForInspection() {
+      return {
+        values: JSON.stringify(this.values)
+      };
+    }
+  }
+  const object = function (key, value) {
+    const result = {};
+    result[key] = value;
+    return result;
+  };
+  const merge = function (object, values) {
+    const result = copy(object);
+    for (const key in values) {
+      const value = values[key];
+      result[key] = value;
+    }
+    return result;
+  };
+  const copy = function (object, keyToRemove) {
+    const result = {};
+    const sortedKeys = Object.keys(object).sort();
+    sortedKeys.forEach(key => {
+      if (key !== keyToRemove) {
+        // Define rather than assign. JSON.parse materializes "__proto__" as an ordinary
+        // own key, so Object.keys() yields it and a plain assignment would invoke the
+        // inherited setter, replacing result's prototype with the parsed value instead of
+        // storing it. Hash then reads that value through get()/has(), while callers
+        // inspecting the same data with Object.keys() or toObject() cannot see it.
+        Object.defineProperty(result, key, {
+          value: object[key],
+          writable: true,
+          enumerable: true,
+          configurable: true
+        });
+      }
+    });
+    return result;
+  };
+  const box = function (object) {
+    if (object instanceof Hash) {
+      return object;
+    } else {
+      return new Hash(object);
+    }
+  };
+  const unbox = function (object) {
+    if (object instanceof Hash) {
+      return object.values;
+    } else {
+      return object;
+    }
+  };
+
+  class ObjectGroup {
+    static groupObjects() {
+      let ungroupedObjects = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : [];
+      let {
+        depth,
+        asTree
+      } = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+      let group;
+      if (asTree) {
+        if (depth == null) {
+          depth = 0;
+        }
+      }
+      const objects = [];
+      Array.from(ungroupedObjects).forEach(object => {
+        var _object$canBeGrouped2;
+        if (group) {
+          var _object$canBeGrouped, _group$canBeGroupedWi, _group;
+          if ((_object$canBeGrouped = object.canBeGrouped) !== null && _object$canBeGrouped !== void 0 && _object$canBeGrouped.call(object, depth) && (_group$canBeGroupedWi = (_group = group[group.length - 1]).canBeGroupedWith) !== null && _group$canBeGroupedWi !== void 0 && _group$canBeGroupedWi.call(_group, object, depth)) {
+            group.push(object);
+            return;
+          } else {
+            objects.push(new this(group, {
+              depth,
+              asTree
+            }));
+            group = null;
+          }
+        }
+        if ((_object$canBeGrouped2 = object.canBeGrouped) !== null && _object$canBeGrouped2 !== void 0 && _object$canBeGrouped2.call(object, depth)) {
+          group = [object];
+        } else {
+          objects.push(object);
+        }
+      });
+      if (group) {
+        objects.push(new this(group, {
+          depth,
+          asTree
+        }));
+      }
+      return objects;
+    }
+    constructor() {
+      let objects = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : [];
+      let {
+        depth,
+        asTree
+      } = arguments.length > 1 ? arguments[1] : undefined;
+      this.objects = objects;
+      if (asTree) {
+        this.depth = depth;
+        this.objects = this.constructor.groupObjects(this.objects, {
+          asTree,
+          depth: this.depth + 1
+        });
+      }
+    }
+    getObjects() {
+      return this.objects;
+    }
+    getDepth() {
+      return this.depth;
+    }
+    getCacheKey() {
+      const keys = ["objectGroup"];
+      Array.from(this.getObjects()).forEach(object => {
+        keys.push(object.getCacheKey());
+      });
+      return keys.join("/");
+    }
+  }
+
+  class ObjectMap extends BasicObject {
+    constructor() {
+      let objects = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : [];
+      super(...arguments);
+      this.objects = {};
+      Array.from(objects).forEach(object => {
+        const hash = JSON.stringify(object);
+        if (this.objects[hash] == null) {
+          this.objects[hash] = object;
+        }
+      });
+    }
+    find(object) {
+      const hash = JSON.stringify(object);
+      return this.objects[hash];
+    }
+  }
+
+  class ElementStore {
+    constructor(elements) {
+      this.reset(elements);
+    }
+    add(element) {
+      const key = getKey(element);
+      this.elements[key] = element;
+    }
+    remove(element) {
+      const key = getKey(element);
+      const value = this.elements[key];
+      if (value) {
+        delete this.elements[key];
+        return value;
+      }
+    }
+    reset() {
+      let elements = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : [];
+      this.elements = {};
+      Array.from(elements).forEach(element => {
+        this.add(element);
+      });
+      return elements;
+    }
+  }
+  const getKey = element => element.dataset.trixStoreKey;
+
+  class Operation extends BasicObject {
+    isPerforming() {
+      return this.performing === true;
+    }
+    hasPerformed() {
+      return this.performed === true;
+    }
+    hasSucceeded() {
+      return this.performed && this.succeeded;
+    }
+    hasFailed() {
+      return this.performed && !this.succeeded;
+    }
+    getPromise() {
+      if (!this.promise) {
+        this.promise = new Promise((resolve, reject) => {
+          this.performing = true;
+          return this.perform((succeeded, result) => {
+            this.succeeded = succeeded;
+            this.performing = false;
+            this.performed = true;
+            if (this.succeeded) {
+              resolve(result);
+            } else {
+              reject(result);
+            }
+          });
+        });
+      }
+      return this.promise;
+    }
+    perform(callback) {
+      return callback(false);
+    }
+    release() {
+      var _this$promise, _this$promise$cancel;
+      (_this$promise = this.promise) === null || _this$promise === void 0 || (_this$promise$cancel = _this$promise.cancel) === null || _this$promise$cancel === void 0 || _this$promise$cancel.call(_this$promise);
+      this.promise = null;
+      this.performing = null;
+      this.performed = null;
+      this.succeeded = null;
+    }
+  }
+  Operation.proxyMethod("getPromise().then");
+  Operation.proxyMethod("getPromise().catch");
+
+  class ObjectView extends BasicObject {
+    constructor(object) {
+      let options = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+      super(...arguments);
+      this.object = object;
+      this.options = options;
+      this.childViews = [];
+      this.rootView = this;
+    }
+    getNodes() {
+      if (!this.nodes) {
+        this.nodes = this.createNodes();
+      }
+      return this.nodes.map(node => node.cloneNode(true));
+    }
+    invalidate() {
+      var _this$parentView;
+      this.nodes = null;
+      this.childViews = [];
+      return (_this$parentView = this.parentView) === null || _this$parentView === void 0 ? void 0 : _this$parentView.invalidate();
+    }
+    invalidateViewForObject(object) {
+      var _this$findViewForObje;
+      return (_this$findViewForObje = this.findViewForObject(object)) === null || _this$findViewForObje === void 0 ? void 0 : _this$findViewForObje.invalidate();
+    }
+    findOrCreateCachedChildView(viewClass, object, options) {
+      let view = this.getCachedViewForObject(object);
+      if (view) {
+        this.recordChildView(view);
+      } else {
+        view = this.createChildView(...arguments);
+        this.cacheViewForObject(view, object);
+      }
+      return view;
+    }
+    createChildView(viewClass, object) {
+      let options = arguments.length > 2 && arguments[2] !== undefined ? arguments[2] : {};
+      if (object instanceof ObjectGroup) {
+        options.viewClass = viewClass;
+        viewClass = ObjectGroupView;
+      }
+      const view = new viewClass(object, options);
+      return this.recordChildView(view);
+    }
+    recordChildView(view) {
+      view.parentView = this;
+      view.rootView = this.rootView;
+      this.childViews.push(view);
+      return view;
+    }
+    getAllChildViews() {
+      let views = [];
+      this.childViews.forEach(childView => {
+        views.push(childView);
+        views = views.concat(childView.getAllChildViews());
+      });
+      return views;
+    }
+    findElement() {
+      return this.findElementForObject(this.object);
+    }
+    findElementForObject(object) {
+      const id = object === null || object === void 0 ? void 0 : object.id;
+      if (id) {
+        return this.rootView.element.querySelector("[data-trix-id='".concat(id, "']"));
+      }
+    }
+    findViewForObject(object) {
+      for (const view of this.getAllChildViews()) {
+        if (view.object === object) {
+          return view;
+        }
+      }
+    }
+    getViewCache() {
+      if (this.rootView === this) {
+        if (this.isViewCachingEnabled()) {
+          if (!this.viewCache) {
+            this.viewCache = {};
+          }
+          return this.viewCache;
+        }
+      } else {
+        return this.rootView.getViewCache();
+      }
+    }
+    isViewCachingEnabled() {
+      return this.shouldCacheViews !== false;
+    }
+    enableViewCaching() {
+      this.shouldCacheViews = true;
+    }
+    disableViewCaching() {
+      this.shouldCacheViews = false;
+    }
+    getCachedViewForObject(object) {
+      var _this$getViewCache;
+      return (_this$getViewCache = this.getViewCache()) === null || _this$getViewCache === void 0 ? void 0 : _this$getViewCache[object.getCacheKey()];
+    }
+    cacheViewForObject(view, object) {
+      const cache = this.getViewCache();
+      if (cache) {
+        cache[object.getCacheKey()] = view;
+      }
+    }
+    garbageCollectCachedViews() {
+      const cache = this.getViewCache();
+      if (cache) {
+        const views = this.getAllChildViews().concat(this);
+        const objectKeys = views.map(view => view.object.getCacheKey());
+        for (const key in cache) {
+          if (!objectKeys.includes(key)) {
+            delete cache[key];
+          }
+        }
+      }
+    }
+  }
+  class ObjectGroupView extends ObjectView {
+    constructor() {
+      super(...arguments);
+      this.objectGroup = this.object;
+      this.viewClass = this.options.viewClass;
+      delete this.options.viewClass;
+    }
+    getChildViews() {
+      if (!this.childViews.length) {
+        Array.from(this.objectGroup.getObjects()).forEach(object => {
+          this.findOrCreateCachedChildView(this.viewClass, object, this.options);
+        });
+      }
+      return this.childViews;
+    }
+    createNodes() {
+      const element = this.createContainerElement();
+      this.getChildViews().forEach(view => {
+        Array.from(view.getNodes()).forEach(node => {
+          element.appendChild(node);
+        });
+      });
+      return [element];
+    }
+    createContainerElement() {
+      let depth = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : this.objectGroup.getDepth();
+      return this.getChildViews()[0].createContainerElement(depth);
+    }
+  }
+
+  /*! @license DOMPurify 3.5.1 | (c) Cure53 and other contributors | Released under the Apache license 2.0 and Mozilla Public License 2.0 | github.com/cure53/DOMPurify/blob/3.5.1/LICENSE */
+  function _OverloadYield$1(e, d) {
+    this.v = e, this.k = d;
+  }
+  function _arrayLikeToArray$1(r, a) {
+    (null == a || a > r.length) && (a = r.length);
+    for (var e = 0, n = Array(a); e < a; e++) n[e] = r[e];
+    return n;
+  }
+  function _iterableToArrayLimit$1(r, t) {
+    var e = null == r ? null : "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"];
+    if (Array.isArray(r) && (null == e || e === ("undefined" != typeof Symbol && [][Symbol.iterator]) || e === []["@@iterator"])) return r;
+    if (null != e) {
+      var l,
+        n,
+        i,
+        a,
+        u = [],
+        o = !0,
+        f = !1;
+      try {
+        if (i = (e = e.call(r)).next, 0 === t) {
+          if (Object(e) !== e) return;
+          o = !1;
+        } else for (; !(o = (l = i.call(e)).done) && (u.push(l.value), u.length !== t); o = !0);
+      } catch (r) {
+        f = !0, n = r;
+      } finally {
+        try {
+          if (!o && null != e.return && (a = e.return(), Object(a) !== a)) return;
+        } finally {
+          if (f) throw n;
+        }
+      }
+      return u;
+    }
+  }
+  function _nonIterableRest$1() {
+    throw new TypeError("Invalid attempt to destructure non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method.");
+  }
+  /*! regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT): https://github.com/babel/babel/blob/main/packages/babel-helpers/LICENSE */
+  function _slicedToArray$1(r, e) {
+    return _iterableToArrayLimit$1(r, e) || _unsupportedIterableToArray$1(r, e) || _nonIterableRest$1();
+  }
+  function _unsupportedIterableToArray$1(r, a) {
+    if (r) {
+      if ("string" == typeof r) return _arrayLikeToArray$1(r, a);
+      var t = {}.toString.call(r).slice(8, -1);
+      return "Object" === t && r.constructor && (t = r.constructor.name), "Map" === t || "Set" === t ? Array.from(r) : "Arguments" === t || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(t) ? _arrayLikeToArray$1(r, a) : void 0;
+    }
+  }
+  function AsyncGenerator$1(e) {
+    var t, n;
+    function resume(t, n) {
+      try {
+        var r = e[t](n),
+          o = r.value,
+          u = o instanceof _OverloadYield$1;
+        Promise.resolve(u ? o.v : o).then(function (n) {
+          if (u) {
+            var i = "return" === t && o.k ? t : "next";
+            if (!o.k || n.done) return resume(i, n);
+            n = e[i](n).value;
+          }
+          settle(!!r.done, n);
+        }, function (e) {
+          resume("throw", e);
+        });
+      } catch (e) {
+        settle(2, e);
+      }
+    }
+    function settle(e, r) {
+      2 === e ? t.reject(r) : t.resolve({
+        value: r,
+        done: e
+      }), (t = t.next) ? resume(t.key, t.arg) : n = null;
+    }
+    this._invoke = function (e, r) {
+      return new Promise(function (o, u) {
+        var i = {
+          key: e,
+          arg: r,
+          resolve: o,
+          reject: u,
+          next: null
+        };
+        n ? n = n.next = i : (t = n = i, resume(e, r));
+      });
+    }, "function" != typeof e.return && (this.return = void 0);
+  }
+  AsyncGenerator$1.prototype["function" == typeof Symbol && Symbol.asyncIterator || "@@asyncIterator"] = function () {
+    return this;
+  }, AsyncGenerator$1.prototype.next = function (e) {
+    return this._invoke("next", e);
+  }, AsyncGenerator$1.prototype.throw = function (e) {
+    return this._invoke("throw", e);
+  }, AsyncGenerator$1.prototype.return = function (e) {
+    return this._invoke("return", e);
+  };
+  const entries = Object.entries;
+  const objectKeys = Object.keys;
+  const setPrototypeOf = Object.setPrototypeOf;
+  const isFrozen = Object.isFrozen;
+  const getPrototypeOf = Object.getPrototypeOf;
+  const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+  let freeze = Object.freeze;
+  let seal = Object.seal;
+  let create = Object.create;
+  let _ref = typeof Reflect !== "undefined" && Reflect;
+  let apply = _ref.apply;
+  let construct = _ref.construct;
+  if (!freeze) freeze = function freeze(x) {
+    return x;
+  };
+  if (!seal) seal = function seal(x) {
+    return x;
+  };
+  if (!apply) apply = function apply(func, thisArg) {
+    for (var _len = arguments.length, args = new Array(_len > 2 ? _len - 2 : 0), _key = 2; _key < _len; _key++) args[_key - 2] = arguments[_key];
+    return func.apply(thisArg, args);
+  };
+  if (!construct) construct = function construct(Func) {
+    for (var _len2 = arguments.length, args = new Array(_len2 > 1 ? _len2 - 1 : 0), _key2 = 1; _key2 < _len2; _key2++) args[_key2 - 1] = arguments[_key2];
+    return new Func(...args);
+  };
+  const arrayForEach = unapply(Array.prototype.forEach);
+  const arrayLastIndexOf = unapply(Array.prototype.lastIndexOf);
+  const arrayPop = unapply(Array.prototype.pop);
+  const arrayPush = unapply(Array.prototype.push);
+  const arraySlice = unapply(Array.prototype.slice);
+  const arraySplice = unapply(Array.prototype.splice);
+  const arrayIsArray = Array.isArray;
+  const setCreate = unconstruct(Set);
+  const setAdd = unapply(Set.prototype.add);
+  const setHas = unapply(Set.prototype.has);
+  const setDelete = unapply(Set.prototype.delete);
+  const mapCreate = unconstruct(Map);
+  const mapGet = unapply(Map.prototype.get);
+  const mapSet = unapply(Map.prototype.set);
+  const stringToLowerCase = unapply(String.prototype.toLowerCase);
+  const stringToString = unapply(String.prototype.toString);
+  const stringMatch = unapply(String.prototype.match);
+  const stringReplace = unapply(String.prototype.replace);
+  const stringIndexOf = unapply(String.prototype.indexOf);
+  const stringTrim = unapply(String.prototype.trim);
+  const numberToString = unapply(Number.prototype.toString);
+  const booleanToString = unapply(Boolean.prototype.toString);
+  const bigintToString = typeof BigInt === "undefined" ? null : unapply(BigInt.prototype.toString);
+  const symbolToString = typeof Symbol === "undefined" ? null : unapply(Symbol.prototype.toString);
+  const objectHasOwnProperty = unapply(Object.prototype.hasOwnProperty);
+  const objectToString = unapply(Object.prototype.toString);
+  const regExpTestRaw = RegExp.prototype.test;
+  const regExpTest = function regExpTest(regExp, value) {
+    if (regExp instanceof RegExp) regExp.lastIndex = 0;
+    return apply(regExpTestRaw, regExp, [value]);
+  };
+  const typeErrorCreate = unconstruct(TypeError);
+  /**
+  * Creates a new function that calls the given function with a specified thisArg and arguments.
+  *
+  * @param func - The function to be wrapped and called.
+  * @returns A new function that calls the given function with a specified thisArg and arguments.
+  */
+  function unapply(func) {
+    return function (thisArg) {
+      for (var _len3 = arguments.length, args = new Array(_len3 > 1 ? _len3 - 1 : 0), _key3 = 1; _key3 < _len3; _key3++) args[_key3 - 1] = arguments[_key3];
+      return apply(func, thisArg, args);
+    };
+  }
+  /**
+  * Creates a new function that constructs an instance of the given constructor function with the provided arguments.
+  *
+  * @param func - The constructor function to be wrapped and called.
+  * @returns A new function that constructs an instance of the given constructor function with the provided arguments.
+  */
+  function unconstruct(Func) {
+    return function () {
+      for (var _len4 = arguments.length, args = new Array(_len4), _key4 = 0; _key4 < _len4; _key4++) args[_key4] = arguments[_key4];
+      return construct(Func, args);
+    };
+  }
+  /**
+  * Add properties to a lookup table
+  *
+  * @param set - The set to which elements will be added.
+  * @param array - The array containing elements to be added to the set.
+  * @param transformCaseFunc - An optional function to transform the case of each element before adding to the set.
+  * @returns The modified set with added elements.
+  */
+  function addToSet(set, array) {
+    let transformCaseFunc = arguments.length > 2 && arguments[2] !== void 0 ? arguments[2] : stringToLowerCase;
+    if (setPrototypeOf) setPrototypeOf(set, null);
+    if (!arrayIsArray(array)) return set;
+    let l = array.length;
+    while (l--) {
+      let element = array[l];
+      if (typeof element === "string") {
+        const lcElement = transformCaseFunc(element);
+        if (lcElement !== element) {
+          if (!isFrozen(array)) array[l] = lcElement;
+          element = lcElement;
+        }
+      }
+      set[element] = true;
+    }
+    return set;
+  }
+  /**
+  * Clean up an array to harden against CSPP
+  *
+  * @param array - The array to be cleaned.
+  * @returns The cleaned version of the array
+  */
+  function cleanArray(array) {
+    for (let index = 0; index < array.length; index++) if (!objectHasOwnProperty(array, index)) array[index] = null;
+    return array;
+  }
+  /**
+  * Shallow clone an object
+  *
+  * @param object - The object to be cloned.
+  * @returns A new object that copies the original.
+  */
+  function clone(object) {
+    const newObject = create(null);
+    for (const _ref2 of entries(object)) {
+      var _ref3 = _slicedToArray$1(_ref2, 2);
+      const property = _ref3[0];
+      const value = _ref3[1];
+      if (objectHasOwnProperty(object, property)) {
+        if (arrayIsArray(value)) newObject[property] = cleanArray(value);else if (value && typeof value === "object" && value.constructor === Object) newObject[property] = clone(value);else newObject[property] = value;
+      }
+    }
+    return newObject;
+  }
+  /**
+  * Copy a flat lookup table
+  *
+  * @param set - The set to copy.
+  * @returns A new prototype-free set with the same entries.
+  */
+  function cloneSet(set) {
+    const newSet = create(null);
+    const keys = objectKeys(set);
+    let l = keys.length;
+    while (l--) newSet[keys[l]] = set[keys[l]];
+    return newSet;
+  }
+  /**
+  * Convert non-node values into strings without depending on direct property access.
+  *
+  * @param value - The value to stringify.
+  * @returns A string representation of the provided value.
+  */
+  function stringifyValue(value) {
+    switch (typeof value) {
+      case "string":
+        return value;
+      case "number":
+        return numberToString(value);
+      case "boolean":
+        return booleanToString(value);
+      case "bigint":
+        return bigintToString ? bigintToString(value) : "0";
+      case "symbol":
+        return symbolToString ? symbolToString(value) : "Symbol()";
+      case "undefined":
+        return objectToString(value);
+      case "function":
+      case "object":
+        {
+          if (value === null) return objectToString(value);
+          const valueAsRecord = value;
+          const valueToString = lookupGetter(valueAsRecord, "toString");
+          if (typeof valueToString === "function") {
+            const stringified = valueToString(valueAsRecord);
+            return typeof stringified === "string" ? stringified : objectToString(stringified);
+          }
+          return objectToString(value);
+        }
+      default:
+        return objectToString(value);
+    }
+  }
+  /**
+  * This method automatically checks if the prop is function or getter and behaves accordingly.
+  *
+  * @param object - The object to look up the getter function in its prototype chain.
+  * @param prop - The property name for which to find the getter function.
+  * @returns The getter function found in the prototype chain or a fallback function.
+  */
+  function lookupGetter(object, prop) {
+    while (object !== null) {
+      const desc = getOwnPropertyDescriptor(object, prop);
+      if (desc) {
+        if (desc.get) return unapply(desc.get);
+        if (typeof desc.value === "function") return unapply(desc.value);
+      }
+      object = getPrototypeOf(object);
+    }
+    function fallbackValue() {
+      return null;
+    }
+    return fallbackValue;
+  }
+  /**
+  * Like lookupGetter, but for accessor properties only, and returns null
+  * instead of a null-returning fallback when no getter exists on the chain.
+  * Lets a caller fall back to a direct property read in environments that
+  * lack the getter, where a fallback returning null would be indistinguishable
+  * from a legitimate null value (e.g. namespaceURI of a no-namespace element).
+  *
+  * @param object - The object (usually a prototype) to start the lookup at.
+  * @param prop - The accessor property name.
+  * @returns The unapplied getter, or null if none was found.
+  */
+  function lookupAccessor(object, prop) {
+    while (object !== null) {
+      const desc = getOwnPropertyDescriptor(object, prop);
+      if (desc) return desc.get ? unapply(desc.get) : null;
+      object = getPrototypeOf(object);
+    }
+    return null;
+  }
+  function isRegex(value) {
+    if (!value) return false;
+    try {
+      regExpTest(value, "");
+      return true;
+    } catch (_unused) {
+      return false;
+    }
+  }
+  const html$1 = freeze(["a", "abbr", "acronym", "address", "area", "article", "aside", "audio", "b", "bdi", "bdo", "big", "blink", "blockquote", "body", "br", "button", "canvas", "caption", "center", "cite", "code", "col", "colgroup", "content", "data", "datalist", "dd", "decorator", "del", "details", "dfn", "dialog", "dir", "div", "dl", "dt", "element", "em", "fieldset", "figcaption", "figure", "font", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hgroup", "hr", "html", "i", "img", "input", "ins", "kbd", "label", "legend", "li", "main", "map", "mark", "marquee", "menu", "menuitem", "meter", "nav", "nobr", "ol", "optgroup", "option", "output", "p", "picture", "pre", "progress", "q", "rp", "rt", "ruby", "s", "samp", "search", "section", "select", "shadow", "slot", "small", "source", "spacer", "span", "strike", "strong", "style", "sub", "summary", "sup", "table", "tbody", "td", "template", "textarea", "tfoot", "th", "thead", "time", "tr", "track", "tt", "u", "ul", "var", "video", "wbr"]);
+  const svg$1 = freeze(["svg", "a", "altglyph", "altglyphdef", "altglyphitem", "animatecolor", "animatemotion", "animatetransform", "circle", "clippath", "defs", "desc", "ellipse", "filter", "font", "g", "glyph", "glyphref", "hkern", "image", "line", "lineargradient", "marker", "mask", "metadata", "mpath", "path", "pattern", "polygon", "polyline", "radialgradient", "rect", "stop", "style", "switch", "symbol", "text", "textpath", "title", "tref", "tspan", "view", "vkern"]);
+  const svgFilters = freeze(["feBlend", "feColorMatrix", "feComponentTransfer", "feComposite", "feConvolveMatrix", "feDiffuseLighting", "feDisplacementMap", "feDistantLight", "feDropShadow", "feFlood", "feFuncA", "feFuncB", "feFuncG", "feFuncR", "feGaussianBlur", "feImage", "feMerge", "feMergeNode", "feMorphology", "feOffset", "fePointLight", "feSpecularLighting", "feSpotLight", "feTile", "feTurbulence"]);
+  const svgDisallowed = freeze(["animate", "color-profile", "cursor", "discard", "font-face", "font-face-format", "font-face-name", "font-face-src", "font-face-uri", "foreignobject", "hatch", "hatchpath", "mesh", "meshgradient", "meshpatch", "meshrow", "missing-glyph", "script", "set", "solidcolor", "unknown", "use"]);
+  const mathMl$1 = freeze(["math", "menclose", "merror", "mfenced", "mfrac", "mglyph", "mi", "mlabeledtr", "mmultiscripts", "mn", "mo", "mover", "mpadded", "mphantom", "mroot", "mrow", "ms", "mspace", "msqrt", "mstyle", "msub", "msup", "msubsup", "mtable", "mtd", "mtext", "mtr", "munder", "munderover", "mprescripts"]);
+  const mathMlDisallowed = freeze(["maction", "maligngroup", "malignmark", "mlongdiv", "mscarries", "mscarry", "msgroup", "mstack", "msline", "msrow", "semantics", "annotation", "annotation-xml", "mprescripts", "none"]);
+  const text = freeze(["#text"]);
+  const html = freeze(["accept", "action", "align", "alt", "autocapitalize", "autocomplete", "autopictureinpicture", "autoplay", "background", "bgcolor", "border", "capture", "cellpadding", "cellspacing", "checked", "cite", "class", "clear", "color", "cols", "colspan", "command", "commandfor", "controls", "controlslist", "coords", "crossorigin", "datetime", "decoding", "default", "dir", "disabled", "disablepictureinpicture", "disableremoteplayback", "download", "draggable", "enctype", "enterkeyhint", "exportparts", "face", "for", "headers", "height", "hidden", "high", "href", "hreflang", "id", "inert", "inputmode", "integrity", "ismap", "kind", "label", "lang", "list", "loading", "loop", "low", "max", "maxlength", "media", "method", "min", "minlength", "multiple", "muted", "name", "nonce", "noshade", "novalidate", "nowrap", "open", "optimum", "part", "pattern", "placeholder", "playsinline", "popover", "popovertarget", "popovertargetaction", "poster", "preload", "pubdate", "radiogroup", "readonly", "rel", "required", "rev", "reversed", "role", "rows", "rowspan", "spellcheck", "scope", "selected", "shape", "size", "sizes", "slot", "span", "srclang", "start", "src", "srcset", "step", "style", "summary", "tabindex", "title", "translate", "type", "usemap", "valign", "value", "width", "wrap", "xmlns"]);
+  const svg = freeze(["accent-height", "accumulate", "additive", "alignment-baseline", "amplitude", "ascent", "attributename", "attributetype", "azimuth", "basefrequency", "baseline-shift", "begin", "bias", "by", "class", "clip", "clippathunits", "clip-path", "clip-rule", "color", "color-interpolation", "color-interpolation-filters", "color-profile", "color-rendering", "cx", "cy", "d", "dx", "dy", "diffuseconstant", "direction", "display", "divisor", "dominant-baseline", "dur", "edgemode", "elevation", "end", "exponent", "fill", "fill-opacity", "fill-rule", "filter", "filterunits", "flood-color", "flood-opacity", "font-family", "font-size", "font-size-adjust", "font-stretch", "font-style", "font-variant", "font-weight", "fx", "fy", "g1", "g2", "glyph-name", "glyphref", "gradientunits", "gradienttransform", "height", "href", "id", "image-rendering", "in", "in2", "intercept", "k", "k1", "k2", "k3", "k4", "kerning", "keypoints", "keysplines", "keytimes", "lang", "lengthadjust", "letter-spacing", "kernelmatrix", "kernelunitlength", "lighting-color", "local", "marker-end", "marker-mid", "marker-start", "markerheight", "markerunits", "markerwidth", "maskcontentunits", "maskunits", "max", "mask", "mask-type", "media", "method", "mode", "min", "name", "numoctaves", "offset", "operator", "opacity", "order", "orient", "orientation", "origin", "overflow", "paint-order", "path", "pathlength", "patterncontentunits", "patterntransform", "patternunits", "pointer-events", "points", "preservealpha", "preserveaspectratio", "primitiveunits", "r", "rx", "ry", "radius", "refx", "refy", "repeatcount", "repeatdur", "restart", "result", "rotate", "scale", "seed", "shape-rendering", "slope", "specularconstant", "specularexponent", "spreadmethod", "startoffset", "stddeviation", "stitchtiles", "stop-color", "stop-opacity", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-opacity", "stroke", "stroke-width", "style", "surfacescale", "systemlanguage", "tabindex", "tablevalues", "targetx", "targety", "transform", "transform-origin", "text-anchor", "text-decoration", "text-orientation", "text-rendering", "textlength", "type", "u1", "u2", "unicode", "values", "vector-effect", "viewbox", "visibility", "version", "vert-adv-y", "vert-origin-x", "vert-origin-y", "width", "word-spacing", "wrap", "writing-mode", "xchannelselector", "ychannelselector", "x", "x1", "x2", "xmlns", "y", "y1", "y2", "z", "zoomandpan"]);
+  const mathMl = freeze(["accent", "accentunder", "align", "bevelled", "close", "columnalign", "columnlines", "columnspacing", "columnspan", "denomalign", "depth", "dir", "display", "displaystyle", "encoding", "fence", "frame", "height", "href", "id", "largeop", "length", "linethickness", "lquote", "lspace", "mathbackground", "mathcolor", "mathsize", "mathvariant", "maxsize", "minsize", "movablelimits", "notation", "numalign", "open", "rowalign", "rowlines", "rowspacing", "rowspan", "rspace", "rquote", "scriptlevel", "scriptminsize", "scriptsizemultiplier", "selection", "separator", "separators", "stretchy", "subscriptshift", "supscriptshift", "symmetric", "voffset", "width", "xmlns"]);
+  const xml = freeze(["xlink:href", "xml:id", "xlink:title", "xml:space", "xmlns:xlink"]);
+  const MUSTACHE_EXPR = seal(/{{[\w\W]*|^[\w\W]*}}/g);
+  const ERB_EXPR = seal(/<%[\w\W]*|^[\w\W]*%>/g);
+  const TMPLIT_EXPR = seal(/\${[\w\W]*/g);
+  const TMPL_MARKER = seal(/{{|}}|\${|<%|%>/);
+  const NON_WHITESPACE = seal(/[^\t\n\f\r ]/);
+  const NUL = seal(/\u0000/g);
+  const DATA_ATTR = seal(/^data-[\-\w.\u00B7-\uFFFF]+$/);
+  const ARIA_ATTR = seal(/^aria-[\-\w]+$/);
+  const IS_ALLOWED_URI = seal(/^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i);
+  const IS_SCRIPT_OR_DATA = seal(/^(?:\w+script|data):/i);
+  const ATTR_WHITESPACE = seal(/[\u0000-\u0020\u00A0\u1680\u180E\u2000-\u2029\u205F\u3000]/g);
+  const DOCTYPE_NAME = seal(/^html$/i);
+  const CUSTOM_ELEMENT = seal(/^[a-z][.\w]*(-[.\w]+)+$/i);
+  const ELEMENT_MARKUP_PROBE = seal(/<[/\w!]/g);
+  const COMMENT_MARKUP_PROBE = seal(/<[/\w]/g);
+  const COMMENT_UNSAFE = seal(/<[/\w]|^-?>|--!?>|<!-$/g);
+  const FALLBACK_TAG_CLOSE = seal(/<\/no(script|embed|frames)/i);
+  const SELF_CLOSING_TAG = seal(/\/>/i);
+  const ATTR_VALUE_BREAKOUT = seal(/((--!?|])>)|<\/(style|script|title|xmp|textarea|noscript|iframe|noembed|noframes)/i);
+  const LEADING_WHITESPACE = seal(/^[\r\n\t ]+/);
+  const NODE_TYPE = {
+    element: 1,
+    text: 3,
+    processingInstruction: 7,
+    comment: 8,
+    document: 9,
+    documentFragment: 11
+  };
+  const LITERAL_TEXT_ELEMENTS = freeze(addToSet({}, ["style", "script", "xmp", "iframe", "noembed", "noframes", "plaintext", "noscript"]));
+  const ESCAPABLE_TEXT_ELEMENTS = freeze(addToSet({}, ["textarea", "title"]));
+  const VOID_ELEMENTS = freeze(addToSet({}, ["area", "base", "basefont", "bgsound", "br", "col", "embed", "frame", "hr", "img", "input", "keygen", "link", "meta", "param", "source", "track", "wbr"]));
+  const getGlobal = function getGlobal() {
+    return typeof window === "undefined" ? null : window;
+  };
+  /**
+  * Creates a no-op policy for internal use only.
+  * Don't export this function outside this module!
+  * @param trustedTypes The policy factory.
+  * @param purifyHostElement The Script element used to load DOMPurify (to determine policy name suffix).
+  * @return The policy created (or null, if Trusted Types
+  * are not supported or creating the policy failed).
+  */
+  const _createTrustedTypesPolicy = function _createTrustedTypesPolicy(trustedTypes, purifyHostElement) {
+    if (typeof trustedTypes !== "object" || typeof trustedTypes.createPolicy !== "function") return null;
+    let suffix = null;
+    const ATTR_NAME = "data-tt-policy-suffix";
+    if (purifyHostElement && purifyHostElement.hasAttribute(ATTR_NAME)) suffix = purifyHostElement.getAttribute(ATTR_NAME);
+    const policyName = "dompurify" + (suffix ? "#" + suffix : "");
+    try {
+      return trustedTypes.createPolicy(policyName, {
+        createHTML(html) {
+          return html;
+        },
+        createScriptURL(scriptUrl) {
+          return scriptUrl;
+        }
+      });
+    } catch (_) {
+      console.warn("TrustedTypes policy " + policyName + " could not be created.");
+      return null;
+    }
+  };
+  const _createHooksMap = function _createHooksMap() {
+    return {
+      afterSanitizeAttributes: [],
+      afterSanitizeElements: [],
+      afterSanitizeShadowDOM: [],
+      beforeSanitizeAttributes: [],
+      beforeSanitizeElements: [],
+      beforeSanitizeShadowDOM: [],
+      uponSanitizeAttribute: [],
+      uponSanitizeElement: [],
+      uponSanitizeShadowNode: []
+    };
+  };
+  /**
+  * Resolve a set-valued configuration option.
+  *
+  * @param cfg the cloned, prototype-free configuration object
+  * @param key the configuration property to read
+  * @param fallback the set to use when the option is absent or not an array
+  * @param options case transform, and an optional base set to extend a copy of
+  * @returns a fresh set built from cfg[key], or the fallback
+  */
+  const _resolveSetOption = function _resolveSetOption(cfg, key, fallback, options) {
+    return objectHasOwnProperty(cfg, key) && arrayIsArray(cfg[key]) ? addToSet(options.base ? cloneSet(options.base) : {}, cfg[key], options.transform) : fallback;
+  };
+  /**
+  * Resolve an object-valued configuration option.
+  *
+  * @param cfg the cloned, prototype-free configuration object
+  * @param key the configuration property to read
+  * @param fallback the read-only value to use when the option is absent
+  * @returns a prototype-free clone of cfg[key], or the fallback
+  */
+  const _resolveObjectOption = function _resolveObjectOption(cfg, key, fallback) {
+    const value = objectHasOwnProperty(cfg, key) ? cfg[key] : void 0;
+    return value && typeof value === "object" ? clone(value) : fallback;
+  };
+  function createDOMPurify() {
+    let window = arguments.length > 0 && arguments[0] !== void 0 ? arguments[0] : getGlobal();
+    const DOMPurify = root => createDOMPurify(root);
+    DOMPurify.version = "3.5.1";
+    DOMPurify.removed = [];
+    if (!window || !window.document || window.document.nodeType !== NODE_TYPE.document || !window.Element) {
+      DOMPurify.isSupported = false;
+      return DOMPurify;
+    }
+    let document = window.document;
+    const originalDocument = document;
+    const currentScript = originalDocument.currentScript;
+    const HTMLTemplateElement = window.HTMLTemplateElement,
+      Node = window.Node,
+      Element = window.Element,
+      NodeFilter = window.NodeFilter,
+      DOMParser = window.DOMParser,
+      MutationObserver = window.MutationObserver,
+      trustedTypes = window.trustedTypes;
+    const ElementPrototype = Element.prototype;
+    const remove = lookupGetter(ElementPrototype, "remove");
+    const removeChild = lookupGetter(ElementPrototype, "removeChild");
+    const removeAttributeNode = lookupGetter(ElementPrototype, "removeAttributeNode");
+    const getNextSibling = lookupGetter(ElementPrototype, "nextSibling");
+    const getChildNodes = lookupGetter(ElementPrototype, "childNodes");
+    const getParentNode = lookupGetter(ElementPrototype, "parentNode");
+    const getShadowRoot = lookupGetter(ElementPrototype, "shadowRoot");
+    const getAttributes = lookupGetter(ElementPrototype, "attributes");
+    const getNodeType = Node && Node.prototype ? lookupGetter(Node.prototype, "nodeType") : null;
+    const getNodeName = Node && Node.prototype ? lookupGetter(Node.prototype, "nodeName") : null;
+    const getOwnerDocument = Node && Node.prototype ? lookupGetter(Node.prototype, "ownerDocument") : null;
+    const _readNodeType = function _readNodeType(node) {
+      return getNodeType ? getNodeType(node) : node.nodeType;
+    };
+    const _readNodeName = function _readNodeName(node) {
+      return getNodeName ? getNodeName(node) : node.nodeName;
+    };
+    const getNamespaceURI = lookupAccessor(ElementPrototype, "namespaceURI");
+    const _readNamespaceURI = function _readNamespaceURI(element) {
+      return getNamespaceURI ? getNamespaceURI(element) : element.namespaceURI;
+    };
+    const _readAttributes = function _readAttributes(node) {
+      return _readNodeType(node) === NODE_TYPE.element ? getAttributes(node) : null;
+    };
+    if (typeof HTMLTemplateElement === "function") {
+      const template = document.createElement("template");
+      if (template.content && template.content.ownerDocument) document = template.content.ownerDocument;
+    }
+    let trustedTypesPolicy;
+    let emptyHTML = "";
+    let defaultTrustedTypesPolicy;
+    let defaultTrustedTypesPolicyResolved = false;
+    let IN_TRUSTED_TYPES_POLICY = 0;
+    const _assertNotInTrustedTypesPolicy = function _assertNotInTrustedTypesPolicy() {
+      if (IN_TRUSTED_TYPES_POLICY > 0) throw typeErrorCreate("A configured TRUSTED_TYPES_POLICY callback (createHTML or createScriptURL) must not call DOMPurify.sanitize, as that causes infinite recursion. Do not pass a policy whose callbacks wrap DOMPurify as TRUSTED_TYPES_POLICY; see the \"DOMPurify and Trusted Types\" section of the README.");
+    };
+    const _createTrustedHTML = function _createTrustedHTML(html) {
+      _assertNotInTrustedTypesPolicy();
+      IN_TRUSTED_TYPES_POLICY++;
+      try {
+        return trustedTypesPolicy.createHTML(html);
+      } finally {
+        IN_TRUSTED_TYPES_POLICY--;
+      }
+    };
+    const _signOutput = function _signOutput(html) {
+      return trustedTypesPolicy && RETURN_TRUSTED_TYPE ? _createTrustedHTML(html) : html;
+    };
+    const _createTrustedScriptURL = function _createTrustedScriptURL(scriptUrl) {
+      _assertNotInTrustedTypesPolicy();
+      IN_TRUSTED_TYPES_POLICY++;
+      try {
+        return trustedTypesPolicy.createScriptURL(scriptUrl);
+      } finally {
+        IN_TRUSTED_TYPES_POLICY--;
+      }
+    };
+    const _getDefaultTrustedTypesPolicy = function _getDefaultTrustedTypesPolicy() {
+      if (!defaultTrustedTypesPolicyResolved) {
+        defaultTrustedTypesPolicy = _createTrustedTypesPolicy(trustedTypes, currentScript);
+        defaultTrustedTypesPolicyResolved = true;
+      }
+      return defaultTrustedTypesPolicy;
+    };
+    const _document = document,
+      implementation = _document.implementation,
+      createNodeIterator = _document.createNodeIterator,
+      createDocumentFragment = _document.createDocumentFragment,
+      getElementsByTagName = _document.getElementsByTagName;
+    const importNode = originalDocument.importNode;
+    let hooks = _createHooksMap();
+    /**
+    * Expose whether this browser supports running the full DOMPurify.
+    */
+    DOMPurify.isSupported = typeof entries === "function" && typeof getParentNode === "function" && implementation && implementation.createHTMLDocument !== void 0;
+    const MUSTACHE_EXPR$1 = MUSTACHE_EXPR,
+      ERB_EXPR$1 = ERB_EXPR,
+      TMPLIT_EXPR$1 = TMPLIT_EXPR,
+      DATA_ATTR$1 = DATA_ATTR,
+      ARIA_ATTR$1 = ARIA_ATTR,
+      IS_SCRIPT_OR_DATA$1 = IS_SCRIPT_OR_DATA,
+      ATTR_WHITESPACE$1 = ATTR_WHITESPACE,
+      CUSTOM_ELEMENT$1 = CUSTOM_ELEMENT;
+    let IS_ALLOWED_URI$1 = IS_ALLOWED_URI;
+    /**
+    * We consider the elements and attributes below to be safe. Ideally
+    * don't add any new ones but feel free to remove unwanted ones.
+    */
+    let ALLOWED_TAGS = null;
+    const DEFAULT_ALLOWED_TAGS = addToSet({}, [...html$1, ...svg$1, ...svgFilters, ...mathMl$1, ...text]);
+    let ALLOWED_ATTR = null;
+    const DEFAULT_ALLOWED_ATTR = addToSet({}, [...html, ...svg, ...mathMl, ...xml]);
+    let CUSTOM_ELEMENT_HANDLING = null;
+    let FORBID_TAGS = null;
+    let FORBID_ATTR = null;
+    const EXTRA_ELEMENT_HANDLING = Object.seal(create(null, {
+      tagCheck: {
+        writable: true,
+        configurable: false,
+        enumerable: true,
+        value: null
+      },
+      attributeCheck: {
+        writable: true,
+        configurable: false,
+        enumerable: true,
+        value: null
+      }
+    }));
+    let ALLOW_ARIA_ATTR = true;
+    let ALLOW_DATA_ATTR = true;
+    let ALLOW_UNKNOWN_PROTOCOLS = false;
+    let ALLOW_SELF_CLOSE_IN_ATTR = true;
+    let SAFE_FOR_TEMPLATES = false;
+    let SAFE_FOR_XML = true;
+    let WHOLE_DOCUMENT = false;
+    let SET_CONFIG = false;
+    let SET_CONFIG_ALLOWED_TAGS = null;
+    let SET_CONFIG_ALLOWED_ATTR = null;
+    let FORCE_BODY = false;
+    let RETURN_DOM = false;
+    let RETURN_DOM_FRAGMENT = false;
+    let RETURN_TRUSTED_TYPE = false;
+    let SANITIZE_DOM = true;
+    let SANITIZE_NAMED_PROPS = false;
+    const SANITIZE_NAMED_PROPS_PREFIX = "user-content-";
+    let KEEP_CONTENT = true;
+    let IN_PLACE = false;
+    let IN_PLACE_VISITED = null;
+    let IN_PLACE_RETURNS = null;
+    let USE_PROFILES = false;
+    let FORBID_CONTENTS = null;
+    const DEFAULT_FORBID_CONTENTS = addToSet({}, ["annotation-xml", "audio", "colgroup", "desc", "foreignobject", "head", "iframe", "math", "mi", "mn", "mo", "ms", "mtext", "noembed", "noframes", "noscript", "plaintext", "script", "selectedcontent", "style", "svg", "template", "thead", "title", "video", "xmp"]);
+    let DATA_URI_TAGS = null;
+    const DEFAULT_DATA_URI_TAGS = addToSet({}, ["audio", "video", "img", "source", "image", "track"]);
+    let URI_SAFE_ATTRIBUTES = null;
+    const DEFAULT_URI_SAFE_ATTRIBUTES = addToSet({}, ["alt", "class", "for", "id", "label", "name", "pattern", "placeholder", "role", "summary", "title", "value", "style", "xmlns"]);
+    const MATHML_NAMESPACE = "http://www.w3.org/1998/Math/MathML";
+    const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+    const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
+    let NAMESPACE = HTML_NAMESPACE;
+    let IS_EMPTY_INPUT = false;
+    let ALLOWED_NAMESPACES = null;
+    const DEFAULT_ALLOWED_NAMESPACES = addToSet({}, [MATHML_NAMESPACE, SVG_NAMESPACE, HTML_NAMESPACE], stringToString);
+    const DEFAULT_MATHML_TEXT_INTEGRATION_POINTS = freeze(addToSet({}, ["mi", "mo", "mn", "ms", "mtext"]));
+    let MATHML_TEXT_INTEGRATION_POINTS = null;
+    const DEFAULT_HTML_INTEGRATION_POINTS = freeze(addToSet({}, ["annotation-xml"]));
+    let HTML_INTEGRATION_POINTS = null;
+    const DEFAULT_CUSTOM_ELEMENT_HANDLING = freeze(create(null));
+    const COMMON_SVG_AND_HTML_ELEMENTS = addToSet({}, ["title", "style", "font", "a", "script"]);
+    let PARSER_MEDIA_TYPE = null;
+    const SUPPORTED_PARSER_MEDIA_TYPES = ["application/xhtml+xml", "text/html"];
+    const DEFAULT_PARSER_MEDIA_TYPE = "text/html";
+    let transformCaseFunc = null;
+    let CONFIG = null;
+    let ACTIVE_CONFIG = null;
+    const formElement = document.createElement("form");
+    const isRegexOrFunction = function isRegexOrFunction(testValue) {
+      return testValue instanceof RegExp || testValue instanceof Function;
+    };
+    /**
+    * _parseConfig
+    *
+    * @param cfg optional config literal
+    */
+    const _parseConfig = function _parseConfig() {
+      let cfg = arguments.length > 0 && arguments[0] !== void 0 ? arguments[0] : {};
+      if (!cfg || typeof cfg !== "object") cfg = {};
+      cfg = clone(cfg);
+      PARSER_MEDIA_TYPE = SUPPORTED_PARSER_MEDIA_TYPES.indexOf(cfg.PARSER_MEDIA_TYPE) === -1 ? DEFAULT_PARSER_MEDIA_TYPE : cfg.PARSER_MEDIA_TYPE;
+      transformCaseFunc = PARSER_MEDIA_TYPE === "application/xhtml+xml" ? stringToString : stringToLowerCase;
+      ALLOWED_TAGS = _resolveSetOption(cfg, "ALLOWED_TAGS", DEFAULT_ALLOWED_TAGS, {
+        transform: transformCaseFunc
+      });
+      ALLOWED_ATTR = _resolveSetOption(cfg, "ALLOWED_ATTR", DEFAULT_ALLOWED_ATTR, {
+        transform: transformCaseFunc
+      });
+      ALLOWED_NAMESPACES = _resolveSetOption(cfg, "ALLOWED_NAMESPACES", DEFAULT_ALLOWED_NAMESPACES, {
+        transform: stringToString
+      });
+      URI_SAFE_ATTRIBUTES = _resolveSetOption(cfg, "ADD_URI_SAFE_ATTR", DEFAULT_URI_SAFE_ATTRIBUTES, {
+        transform: transformCaseFunc,
+        base: DEFAULT_URI_SAFE_ATTRIBUTES
+      });
+      DATA_URI_TAGS = _resolveSetOption(cfg, "ADD_DATA_URI_TAGS", DEFAULT_DATA_URI_TAGS, {
+        transform: transformCaseFunc,
+        base: DEFAULT_DATA_URI_TAGS
+      });
+      FORBID_CONTENTS = _resolveSetOption(cfg, "FORBID_CONTENTS", DEFAULT_FORBID_CONTENTS, {
+        transform: transformCaseFunc
+      });
+      FORBID_TAGS = _resolveSetOption(cfg, "FORBID_TAGS", create(null), {
+        transform: transformCaseFunc
+      });
+      FORBID_ATTR = _resolveSetOption(cfg, "FORBID_ATTR", create(null), {
+        transform: transformCaseFunc
+      });
+      USE_PROFILES = objectHasOwnProperty(cfg, "USE_PROFILES") ? cfg.USE_PROFILES && typeof cfg.USE_PROFILES === "object" ? clone(cfg.USE_PROFILES) : cfg.USE_PROFILES : false;
+      ALLOW_ARIA_ATTR = cfg.ALLOW_ARIA_ATTR !== false;
+      ALLOW_DATA_ATTR = cfg.ALLOW_DATA_ATTR !== false;
+      ALLOW_UNKNOWN_PROTOCOLS = cfg.ALLOW_UNKNOWN_PROTOCOLS || false;
+      ALLOW_SELF_CLOSE_IN_ATTR = cfg.ALLOW_SELF_CLOSE_IN_ATTR !== false;
+      SAFE_FOR_TEMPLATES = cfg.SAFE_FOR_TEMPLATES || false;
+      SAFE_FOR_XML = cfg.SAFE_FOR_XML !== false;
+      WHOLE_DOCUMENT = cfg.WHOLE_DOCUMENT || false;
+      RETURN_DOM = cfg.RETURN_DOM || false;
+      RETURN_DOM_FRAGMENT = cfg.RETURN_DOM_FRAGMENT || false;
+      RETURN_TRUSTED_TYPE = cfg.RETURN_TRUSTED_TYPE || false;
+      FORCE_BODY = cfg.FORCE_BODY || false;
+      SANITIZE_DOM = cfg.SANITIZE_DOM !== false;
+      SANITIZE_NAMED_PROPS = cfg.SANITIZE_NAMED_PROPS || false;
+      KEEP_CONTENT = cfg.KEEP_CONTENT !== false;
+      IN_PLACE = cfg.IN_PLACE || false;
+      IS_ALLOWED_URI$1 = isRegex(cfg.ALLOWED_URI_REGEXP) ? cfg.ALLOWED_URI_REGEXP : IS_ALLOWED_URI;
+      NAMESPACE = typeof cfg.NAMESPACE === "string" ? cfg.NAMESPACE : HTML_NAMESPACE;
+      MATHML_TEXT_INTEGRATION_POINTS = _resolveObjectOption(cfg, "MATHML_TEXT_INTEGRATION_POINTS", DEFAULT_MATHML_TEXT_INTEGRATION_POINTS);
+      HTML_INTEGRATION_POINTS = _resolveObjectOption(cfg, "HTML_INTEGRATION_POINTS", DEFAULT_HTML_INTEGRATION_POINTS);
+      const customElementHandling = _resolveObjectOption(cfg, "CUSTOM_ELEMENT_HANDLING", DEFAULT_CUSTOM_ELEMENT_HANDLING);
+      CUSTOM_ELEMENT_HANDLING = create(null);
+      if (objectHasOwnProperty(customElementHandling, "tagNameCheck") && isRegexOrFunction(customElementHandling.tagNameCheck)) CUSTOM_ELEMENT_HANDLING.tagNameCheck = customElementHandling.tagNameCheck;
+      if (objectHasOwnProperty(customElementHandling, "attributeNameCheck") && isRegexOrFunction(customElementHandling.attributeNameCheck)) CUSTOM_ELEMENT_HANDLING.attributeNameCheck = customElementHandling.attributeNameCheck;
+      if (objectHasOwnProperty(customElementHandling, "allowCustomizedBuiltInElements") && typeof customElementHandling.allowCustomizedBuiltInElements === "boolean") CUSTOM_ELEMENT_HANDLING.allowCustomizedBuiltInElements = customElementHandling.allowCustomizedBuiltInElements;
+      seal(CUSTOM_ELEMENT_HANDLING);
+      if (SAFE_FOR_TEMPLATES) ALLOW_DATA_ATTR = false;
+      if (RETURN_DOM_FRAGMENT) RETURN_DOM = true;
+      if (USE_PROFILES) {
+        if ((objectHasOwnProperty(cfg, "ALLOWED_TAGS") || objectHasOwnProperty(cfg, "ALLOWED_ATTR")) && typeof console !== "undefined" && typeof console.warn === "function") console.warn("DOMPurify: USE_PROFILES overrides ALLOWED_TAGS and ALLOWED_ATTR. Do not use these options together.");
+        ALLOWED_TAGS = addToSet({}, text);
+        ALLOWED_ATTR = create(null);
+        if (USE_PROFILES.html === true) {
+          addToSet(ALLOWED_TAGS, html$1);
+          addToSet(ALLOWED_ATTR, html);
+        }
+        if (USE_PROFILES.svg === true) {
+          addToSet(ALLOWED_TAGS, svg$1);
+          addToSet(ALLOWED_ATTR, svg);
+          addToSet(ALLOWED_ATTR, xml);
+        }
+        if (USE_PROFILES.svgFilters === true) {
+          addToSet(ALLOWED_TAGS, svgFilters);
+          addToSet(ALLOWED_ATTR, svg);
+          addToSet(ALLOWED_ATTR, xml);
+        }
+        if (USE_PROFILES.mathMl === true) {
+          addToSet(ALLOWED_TAGS, mathMl$1);
+          addToSet(ALLOWED_ATTR, mathMl);
+          addToSet(ALLOWED_ATTR, xml);
+        }
+      }
+      EXTRA_ELEMENT_HANDLING.tagCheck = null;
+      EXTRA_ELEMENT_HANDLING.attributeCheck = null;
+      if (objectHasOwnProperty(cfg, "ADD_TAGS")) {
+        if (typeof cfg.ADD_TAGS === "function") EXTRA_ELEMENT_HANDLING.tagCheck = cfg.ADD_TAGS;else if (arrayIsArray(cfg.ADD_TAGS)) {
+          if (ALLOWED_TAGS === DEFAULT_ALLOWED_TAGS) ALLOWED_TAGS = cloneSet(ALLOWED_TAGS);
+          addToSet(ALLOWED_TAGS, cfg.ADD_TAGS, transformCaseFunc);
+        }
+      }
+      if (objectHasOwnProperty(cfg, "ADD_ATTR")) {
+        if (typeof cfg.ADD_ATTR === "function") EXTRA_ELEMENT_HANDLING.attributeCheck = cfg.ADD_ATTR;else if (arrayIsArray(cfg.ADD_ATTR)) {
+          if (ALLOWED_ATTR === DEFAULT_ALLOWED_ATTR) ALLOWED_ATTR = cloneSet(ALLOWED_ATTR);
+          addToSet(ALLOWED_ATTR, cfg.ADD_ATTR, transformCaseFunc);
+        }
+      }
+      if (objectHasOwnProperty(cfg, "ADD_FORBID_CONTENTS") && arrayIsArray(cfg.ADD_FORBID_CONTENTS)) {
+        if (FORBID_CONTENTS === DEFAULT_FORBID_CONTENTS) FORBID_CONTENTS = cloneSet(FORBID_CONTENTS);
+        addToSet(FORBID_CONTENTS, cfg.ADD_FORBID_CONTENTS, transformCaseFunc);
+      }
+      if (KEEP_CONTENT) ALLOWED_TAGS["#text"] = true;
+      if (WHOLE_DOCUMENT) addToSet(ALLOWED_TAGS, ["html", "head", "body"]);
+      if (ALLOWED_TAGS.table) {
+        ALLOWED_TAGS.tbody = true;
+        delete FORBID_TAGS.tbody;
+      }
+      if (cfg.TRUSTED_TYPES_POLICY) {
+        if (typeof cfg.TRUSTED_TYPES_POLICY.createHTML !== "function") throw typeErrorCreate("TRUSTED_TYPES_POLICY configuration option must provide a \"createHTML\" hook.");
+        if (typeof cfg.TRUSTED_TYPES_POLICY.createScriptURL !== "function") throw typeErrorCreate("TRUSTED_TYPES_POLICY configuration option must provide a \"createScriptURL\" hook.");
+        const previousTrustedTypesPolicy = trustedTypesPolicy;
+        trustedTypesPolicy = cfg.TRUSTED_TYPES_POLICY;
+        try {
+          emptyHTML = _createTrustedHTML("");
+        } catch (error) {
+          trustedTypesPolicy = previousTrustedTypesPolicy;
+          throw error;
+        }
+      } else if (cfg.TRUSTED_TYPES_POLICY === null) {
+        trustedTypesPolicy = void 0;
+        emptyHTML = "";
+      } else {
+        if (trustedTypesPolicy === void 0) trustedTypesPolicy = _getDefaultTrustedTypesPolicy();
+        if (trustedTypesPolicy && typeof emptyHTML === "string") emptyHTML = _createTrustedHTML("");
+      }
+      CONFIG = freeze(cfg);
+    };
+    const ALL_SVG_TAGS = addToSet({}, [...svg$1, ...svgFilters, ...svgDisallowed]);
+    const ALL_MATHML_TAGS = addToSet({}, [...mathMl$1, ...mathMlDisallowed]);
+    /**
+    * Namespace rules for an element in the SVG namespace.
+    *
+    * @param tagName the element's lowercase tag name
+    * @param parentNamespace the (possibly simulated) parent's namespace
+    * @param parentTagName the parent's lowercase tag name
+    * @returns true if a spec-compliant parser could produce this element
+    */
+    const _checkSvgNamespace = function _checkSvgNamespace(tagName, parentNamespace, parentTagName) {
+      if (parentNamespace === HTML_NAMESPACE) return tagName === "svg";
+      if (parentNamespace === MATHML_NAMESPACE) return tagName === "svg" && (parentTagName === "annotation-xml" || MATHML_TEXT_INTEGRATION_POINTS[parentTagName]);
+      return Boolean(ALL_SVG_TAGS[tagName]);
+    };
+    /**
+    * Namespace rules for an element in the MathML namespace.
+    *
+    * @param tagName the element's lowercase tag name
+    * @param parentNamespace the (possibly simulated) parent's namespace
+    * @param parentTagName the parent's lowercase tag name
+    * @returns true if a spec-compliant parser could produce this element
+    */
+    const _checkMathMlNamespace = function _checkMathMlNamespace(tagName, parentNamespace, parentTagName) {
+      if (parentNamespace === HTML_NAMESPACE) return tagName === "math";
+      if (parentNamespace === SVG_NAMESPACE) return tagName === "math" && HTML_INTEGRATION_POINTS[parentTagName];
+      return Boolean(ALL_MATHML_TAGS[tagName]);
+    };
+    /**
+    * Namespace rules for an element in the HTML namespace.
+    *
+    * @param tagName the element's lowercase tag name
+    * @param parentNamespace the (possibly simulated) parent's namespace
+    * @param parentTagName the parent's lowercase tag name
+    * @returns true if a spec-compliant parser could produce this element
+    */
+    const _checkHtmlNamespace = function _checkHtmlNamespace(tagName, parentNamespace, parentTagName) {
+      if (parentNamespace === SVG_NAMESPACE && !HTML_INTEGRATION_POINTS[parentTagName]) return false;
+      if (parentNamespace === MATHML_NAMESPACE && !MATHML_TEXT_INTEGRATION_POINTS[parentTagName]) return false;
+      return !ALL_MATHML_TAGS[tagName] && (COMMON_SVG_AND_HTML_ELEMENTS[tagName] || !ALL_SVG_TAGS[tagName]);
+    };
+    /**
+    * @param element a DOM element whose namespace is being checked
+    * @returns Return false if the element has a
+    *  namespace that a spec-compliant parser would never
+    *  return. Return true otherwise.
+    */
+    const _checkValidNamespace = function _checkValidNamespace(element) {
+      const elementNamespace = _readNamespaceURI(element);
+      const tagName = stringToLowerCase(_readNodeName(element));
+      const parentNode = getParentNode(element);
+      let parentNamespace = NAMESPACE;
+      let parentTagName = "template";
+      if (parentNode && _readNodeType(parentNode) === NODE_TYPE.element) {
+        parentNamespace = _readNamespaceURI(parentNode);
+        parentTagName = stringToLowerCase(_readNodeName(parentNode));
+      }
+      if (!ALLOWED_NAMESPACES[elementNamespace]) return false;
+      if (elementNamespace === SVG_NAMESPACE) return _checkSvgNamespace(tagName, parentNamespace, parentTagName);
+      if (elementNamespace === MATHML_NAMESPACE) return _checkMathMlNamespace(tagName, parentNamespace, parentTagName);
+      if (elementNamespace === HTML_NAMESPACE) return _checkHtmlNamespace(tagName, parentNamespace, parentTagName);
+      return PARSER_MEDIA_TYPE === "application/xhtml+xml";
+    };
+    /**
+    * _forceRemove
+    *
+    * @param node a DOM node
+    */
+    const _forceRemove = function _forceRemove(node) {
+      arrayPush(DOMPurify.removed, {
+        element: node
+      });
+      _unmarkVisited(node);
+      try {
+        getParentNode(node).removeChild(node);
+      } catch (_) {
+        remove(node);
+        if (!getParentNode(node)) throw typeErrorCreate("a node selected for removal could not be detached from its tree and cannot be safely returned; refusing to sanitize in place");
+      }
+    };
+    /**
+    * Removes an Attr node as that exact node, without book-keeping. Name-based
+    * removal lowercases the name in HTML documents and would miss a
+    * case-preserved one such as `ONERROR`, so it is only the fallback for
+    * clobbered or detached nodes.
+    *
+    * @param element the element to strip the attribute from
+    * @param attribute the Attr node to remove
+    * @param name the attribute's name, for the fallback path
+    */
+    const _stripAttributeNode = function _stripAttributeNode(element, attribute, name) {
+      try {
+        removeAttributeNode(element, attribute);
+      } catch (_) {
+        try {
+          element.removeAttribute(name);
+        } catch (_) {}
+      }
+    };
+    /**
+    * Fail-closed teardown of an in-place root: strip every disallowed attribute
+    * in the subtree first, so nothing armed is left behind, then remove all
+    * children and the root's own attributes.
+    *
+    * @param root the in-place root to empty
+    */
+    const _neutralizeRoot = function _neutralizeRoot(root) {
+      _neutralizeSubtree(root);
+      const childNodes = getChildNodes(root);
+      if (childNodes) arrayForEach(arraySlice(childNodes), child => {
+        try {
+          removeChild(root, child);
+        } catch (_) {}
+      });
+      if (_readNodeType(root) === NODE_TYPE.element) _stripAttributes(root, false);
+    };
+    /**
+    * Removes an attribute, preferably as its exact Attr node: name-based
+    * removal lowercases the name in HTML documents and misses case-preserved
+    * names, e.g. from imported XHTML.
+    *
+    * @param name an Attribute name
+    * @param element a DOM node
+    * @param attr the exact Attr node to remove, when the caller has it
+    */
+    const _removeAttribute = function _removeAttribute(name, element, attr) {
+      if (!attr) try {
+        attr = element.getAttributeNode(name);
+      } catch (_) {
+        attr = null;
+      }
+      arrayPush(DOMPurify.removed, {
+        attribute: attr || null,
+        from: element
+      });
+      if (attr) _stripAttributeNode(element, attr, name);else try {
+        element.removeAttribute(name);
+      } catch (_) {}
+      if (name === "is") {
+        if (RETURN_DOM || RETURN_DOM_FRAGMENT) try {
+          _forceRemove(element);
+        } catch (_) {} else try {
+          element.setAttribute(name, "");
+        } catch (_) {}
+      }
+    };
+    /**
+    * Removes an element's attributes without book-keeping. Used to neutralize
+    * nodes discarded from an in-place tree.
+    *
+    * @param element the element to strip
+    * @param keepAllowed whether attributes on the allowlist stay
+    */
+    const _stripAttributes = function _stripAttributes(element, keepAllowed) {
+      const attributes = getAttributes(element);
+      if (!attributes) return;
+      for (let i = attributes.length - 1; i >= 0; --i) {
+        const attribute = attributes[i];
+        const name = attribute && attribute.name;
+        if (typeof name === "string" && !(keepAllowed && ALLOWED_ATTR[transformCaseFunc(name)])) _stripAttributeNode(element, attribute, name);
+      }
+    };
+    /**
+    * Iterative depth-first walk, so deep trees cannot overflow the call stack,
+    * reading through the cached getters, so clobbering cannot hide children.
+    * When `visit` returns false, the node's children are skipped. With
+    * `intoShadow`, open shadow roots are walked after their host's children.
+    *
+    * @param root where to start
+    * @param visit called for every node
+    * @param intoShadow whether to enter open shadow roots
+    */
+    const _walkTree = function _walkTree(root, visit) {
+      let intoShadow = arguments.length > 2 && arguments[2] !== void 0 ? arguments[2] : false;
+      const stack = [root];
+      while (stack.length > 0) {
+        const node = stack.pop();
+        if (visit(node) === false) continue;
+        if (intoShadow && _readNodeType(node) === NODE_TYPE.element) {
+          const shadowRoot = getShadowRoot(node);
+          if (_isDocumentFragment(shadowRoot)) stack.push(shadowRoot);
+        }
+        const childNodes = getChildNodes(node);
+        if (childNodes) for (let i = childNodes.length - 1; i >= 0; --i) stack.push(childNodes[i]);
+      }
+    };
+    /**
+    * Strips disallowed attributes from every element of a discarded subtree,
+    * so a handler that is already queued (a loading image) cannot fire.
+    *
+    * @param root the root of a removed subtree
+    */
+    const _neutralizeSubtree = function _neutralizeSubtree(root) {
+      _walkTree(root, node => {
+        if (_readNodeType(node) === NODE_TYPE.element) _stripAttributes(node, true);
+      });
+    };
+    /**
+    * All nodes under `root`, root first, including open shadow roots. Template
+    * content is not entered, it is inert.
+    *
+    * @param root the in-place root
+    * @return the nodes
+    */
+    const _collectLiveNodes = function _collectLiveNodes(root) {
+      const nodes = [];
+      _walkTree(root, node => {
+        nodes.push(node);
+      }, true);
+      return nodes;
+    };
+    /**
+    * Watches every <selectedcontent> under the in-place root. The engine
+    * re-mirrors the selected <option> into it whenever the walk changes the
+    * selection, and drops the previous copy armed and otherwise out of reach.
+    *
+    * @param before the root's nodes, collected before the walk
+    * @return the observer, or null if there is nothing to watch
+    */
+    const _observeMirrorTargets = function _observeMirrorTargets(before) {
+      let observer = null;
+      if (!MutationObserver) return observer;
+      arrayForEach(before, node => {
+        if (_readNodeType(node) === NODE_TYPE.element && transformCaseFunc(_readNodeName(node)) === "selectedcontent") {
+          observer = observer || new MutationObserver(() => void 0);
+          observer.observe(node, {
+            childList: true
+          });
+        }
+      });
+      return observer;
+    };
+    /**
+    * Neutralizes every mirror copy that entered or left a watched
+    * <selectedcontent>, wherever it is now.
+    *
+    * @param observer the observer from _observeMirrorTargets
+    */
+    const _neutralizeMirrorCopies = function _neutralizeMirrorCopies(observer) {
+      arrayForEach(observer.takeRecords(), record => {
+        arrayForEach(record.addedNodes, _neutralizeSubtree);
+        arrayForEach(record.removedNodes, _neutralizeSubtree);
+      });
+      observer.disconnect();
+    };
+    /**
+    * Strips disallowed attributes from every element that was under the
+    * in-place root when the call started and no longer is, whatever removed
+    * or moved it.
+    *
+    * @param root the in-place root
+    * @param before the root's nodes, collected before the walk
+    */
+    const _neutralizeEscapedElements = function _neutralizeEscapedElements(root, before) {
+      const reachable = setCreate();
+      arrayForEach(_collectLiveNodes(root), node => {
+        if (_readNodeType(node) === NODE_TYPE.element) setAdd(reachable, node);
+      });
+      arrayForEach(before, node => {
+        if (_readNodeType(node) === NODE_TYPE.element && !setHas(reachable, node)) _stripAttributes(node, true);
+      });
+    };
+    /**
+    * Neutralizes everything that left the in-place tree during the call: what
+    * DOMPurify removed, and what hooks or custom elements removed or moved out.
+    *
+    * @param root the in-place root
+    * @param before the root's nodes, collected before the walk
+    * @return true if the root itself was removed
+    */
+    const _neutralizeDiscarded = function _neutralizeDiscarded(root, before) {
+      let rootRemoved = false;
+      arrayForEach(DOMPurify.removed, entry => {
+        if (entry.element) {
+          rootRemoved = rootRemoved || entry.element === root;
+          _neutralizeSubtree(entry.element);
+        }
+      });
+      _neutralizeEscapedElements(root, before);
+      return rootRemoved;
+    };
+    /**
+    * Fail-closed teardown of an in-place tree that cannot be returned: empties
+    * the root and neutralizes everything that was under it, open shadow roots
+    * included.
+    *
+    * @param root the in-place root
+    * @param before the root's nodes, collected before the walk
+    */
+    const _failClosed = function _failClosed(root, before) {
+      _neutralizeRoot(root);
+      _neutralizeDiscarded(root, before);
+    };
+    const MAX_UNVISITED_ROUNDS = 8;
+    /**
+    * The walk only moves forward, so a node moved to a position it already
+    * passed is never visited. Give every original node that is still in the
+    * tree but unvisited the normal treatment, hooks included. Nodes created
+    * during the call are left alone. Fails closed if the tree keeps changing.
+    *
+    * @param root the in-place root
+    * @param before the root's nodes, collected before the walk
+    */
+    const _sanitizeUnvisitedNodes = function _sanitizeUnvisitedNodes(root, before) {
+      const visited = IN_PLACE_VISITED;
+      let original = null;
+      const getOriginal = () => {
+        if (!original) {
+          original = setCreate();
+          arrayForEach(before, beforeNode => {
+            setAdd(original, beforeNode);
+          });
+        }
+        return original;
+      };
+      for (let round = 0;; round++) {
+        const live = _collectLiveNodes(root);
+        const containers = [root];
+        let pending = false;
+        arrayForEach(live, node => {
+          if (_readNodeType(node) === NODE_TYPE.documentFragment) arrayPush(containers, node);else if (!pending && !setHas(visited, node)) pending = setHas(getOriginal(), node);
+        });
+        if (!pending) return;
+        if (round >= MAX_UNVISITED_ROUNDS) throw typeErrorCreate("the tree kept changing during in-place sanitization; refusing to return it");
+        arrayForEach(containers, (container, index) => {
+          _sanitizeUnvisitedIn(container, index > 0, root, getOriginal());
+        });
+      }
+    };
+    /**
+    * One _sanitizeUnvisitedNodes pass over the root or an open shadow root.
+    *
+    * @param container the root or an open shadow root
+    * @param inShadow whether container is a shadow root
+    * @param root the in-place root
+    * @param original the root's nodes collected before the walk, as a set
+    */
+    const _sanitizeUnvisitedIn = function _sanitizeUnvisitedIn(container, inShadow, root, original) {
+      const iterator = _createNodeIterator(container);
+      let node;
+      while (node = iterator.nextNode()) {
+        if (!setHas(original, node) || setHas(IN_PLACE_VISITED, node)) continue;
+        if (inShadow) _executeHooks(hooks.uponSanitizeShadowNode, node, null);
+        _sanitizeNode(node, root);
+      }
+    };
+    /**
+    * Records that _sanitizeElements processed `node`. No-op outside IN_PLACE.
+    * Fails closed when a node that left the tree comes back too often.
+    *
+    * @param node the node being processed
+    */
+    const _markVisited = function _markVisited(node) {
+      if (!IN_PLACE_VISITED) return;
+      setAdd(IN_PLACE_VISITED, node);
+      const returns = mapGet(IN_PLACE_RETURNS, node);
+      if (returns === void 0) return;
+      if (returns >= MAX_UNVISITED_ROUNDS) throw typeErrorCreate("the tree kept changing during in-place sanitization; refusing to return it");
+      mapSet(IN_PLACE_RETURNS, node, returns + 1);
+    };
+    /**
+    * Forgets that `node` was processed: it was removed or detached. If a hook
+    * or custom element puts it back, _sanitizeUnvisitedNodes handles it again.
+    *
+    * @param node the node that left the tree
+    */
+    const _unmarkVisited = function _unmarkVisited(node) {
+      if (!IN_PLACE_VISITED) return;
+      setDelete(IN_PLACE_VISITED, node);
+      if (mapGet(IN_PLACE_RETURNS, node) === void 0) mapSet(IN_PLACE_RETURNS, node, 0);
+    };
+    /**
+    * Patch-linkage attributes (declarative partial updates): `patchsrc`
+    * always, `for` everywhere except on <label> and <output>. Gated on
+    * SAFE_FOR_XML. Shared by the IN_PLACE pre-pass and _isValidAttribute.
+    *
+    * @param lcName the transformCaseFunc'd attribute name
+    * @param lcTag the transformCaseFunc'd tag name of the carrying element
+    * @return true if the attribute is patch linkage and must be dropped
+    */
+    const _isPatchLinkageAttribute = function _isPatchLinkageAttribute(lcName, lcTag) {
+      if (!SAFE_FOR_XML) return false;
+      if (lcName === "patchsrc") return true;
+      return lcName === "for" && lcTag !== "label" && lcTag !== "output";
+    };
+    /**
+    * IN_PLACE pre-pass: sever all patch linkage before the walk, so no patch
+    * can fire mid-walk into a part of the tree the walker already passed.
+    * Removes range markers (processing instructions, comments with markup)
+    * and strips linkage attributes. It cannot undo a patch that already fired.
+    *
+    * TODO: if the shipped feature can patch through `for` on <label>/<output>,
+    * drop that pair here too.
+    *
+    * @param root the in-place root to sweep
+    */
+    const _neutralizePatchLinkage = function _neutralizePatchLinkage(root) {
+      if (!SAFE_FOR_XML) return;
+      _walkTree(root, node => {
+        const nodeType = _readNodeType(node);
+        if (nodeType === NODE_TYPE.processingInstruction || nodeType === NODE_TYPE.comment && regExpTest(COMMENT_MARKUP_PROBE, node.data)) {
+          try {
+            remove(node);
+          } catch (_) {}
+          return false;
+        }
+        if (nodeType === NODE_TYPE.element) {
+          const element = node;
+          const lcTag = transformCaseFunc(_readNodeName(node));
+          try {
+            if (element.hasAttribute && element.hasAttribute("patchsrc")) element.removeAttribute("patchsrc");
+            if (element.hasAttribute && element.hasAttribute("for") && _isPatchLinkageAttribute("for", lcTag)) element.removeAttribute("for");
+          } catch (_) {}
+        }
+        return true;
+      });
+    };
+    /**
+    * _initDocument
+    *
+    * @param dirty - a string of dirty markup
+    * @return a DOM, filled with the dirty markup
+    */
+    const _initDocument = function _initDocument(dirty) {
+      let doc = null;
+      let leadingWhitespace = null;
+      if (FORCE_BODY) dirty = "<remove></remove>" + dirty;else {
+        const matches = stringMatch(dirty, LEADING_WHITESPACE);
+        leadingWhitespace = matches && matches[0];
+      }
+      if (PARSER_MEDIA_TYPE === "application/xhtml+xml" && NAMESPACE === HTML_NAMESPACE) dirty = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head></head><body>" + dirty + "</body></html>";
+      const dirtyPayload = trustedTypesPolicy ? _createTrustedHTML(dirty) : dirty;
+      if (NAMESPACE === HTML_NAMESPACE) try {
+        doc = new DOMParser().parseFromString(dirtyPayload, PARSER_MEDIA_TYPE);
+      } catch (_) {}
+      if (!doc || !doc.documentElement) {
+        doc = implementation.createDocument(NAMESPACE, "template", null);
+        try {
+          doc.documentElement.innerHTML = IS_EMPTY_INPUT ? emptyHTML : dirtyPayload;
+        } catch (_) {}
+      }
+      const body = doc.body || doc.documentElement;
+      if (dirty && leadingWhitespace) body.insertBefore(document.createTextNode(leadingWhitespace), body.childNodes[0] || null);
+      if (NAMESPACE === HTML_NAMESPACE) return getElementsByTagName.call(doc, WHOLE_DOCUMENT ? "html" : "body")[0];
+      return WHOLE_DOCUMENT ? doc.documentElement : body;
+    };
+    /**
+    * Creates a NodeIterator over `root`. ownerDocument is read through the
+    * cached getter: a form child named "ownerDocument" shadows the direct
+    * read and would make createNodeIterator throw.
+    *
+    * @param root The node to start traversing on.
+    * @param characterDataOnly whether to skip elements
+    * @return The created NodeIterator
+    */
+    const _createNodeIterator = function _createNodeIterator(root) {
+      let characterDataOnly = arguments.length > 1 && arguments[1] !== void 0 ? arguments[1] : false;
+      const doc = getOwnerDocument ? getOwnerDocument(root) : root.ownerDocument;
+      return createNodeIterator.call(doc || root, root, (characterDataOnly ? 0 : NodeFilter.SHOW_ELEMENT) | NodeFilter.SHOW_COMMENT | NodeFilter.SHOW_TEXT | NodeFilter.SHOW_PROCESSING_INSTRUCTION | NodeFilter.SHOW_CDATA_SECTION, null);
+    };
+    /**
+    * Replace template expression syntax (mustache, ERB, template
+    * literal) with a space; shared by all SAFE_FOR_TEMPLATES scrub
+    * sites. Order matters: mustache, then ERB, then template literal.
+    *
+    * @param value the string to scrub
+    * @returns the scrubbed string
+    */
+    const _stripTemplateExpressions = function _stripTemplateExpressions(value) {
+      value = stringReplace(value, MUSTACHE_EXPR$1, " ");
+      value = stringReplace(value, ERB_EXPR$1, " ");
+      value = stringReplace(value, TMPLIT_EXPR$1, " ");
+      return value;
+    };
+    /**
+    * Strips template expressions from the character data under `node`,
+    * template contents included. Runs after the walk, since an expression can
+    * also form when a removed element leaves two text nodes adjacent. Works on
+    * the nodes rather than on markup, which keeps node references intact and
+    * sees `<%` unescaped. Attribute values are handled in _sanitizeAttributes.
+    *
+    * @param node The root element whose character data should be scrubbed.
+    */
+    const _scrubTemplateExpressions2 = function _scrubTemplateExpressions(node) {
+      var _node$querySelectorAl;
+      _scrubOwnCharacterData(node);
+      const templates = (_node$querySelectorAl = node.querySelectorAll) === null || _node$querySelectorAl === void 0 ? void 0 : _node$querySelectorAl.call(node, "template");
+      if (templates) arrayForEach(templates, tmpl => {
+        if (_isDocumentFragment(tmpl.content)) _scrubTemplateExpressions2(tmpl.content);
+      });
+    };
+    const TABLE_STRUCTURE = "table,tbody,thead,tfoot,tr,colgroup";
+    const TABLE_CONTENT = addToSet({}, ["caption", "colgroup", "col", "thead", "tbody", "tfoot", "tr", "td", "th", "style", "script", "template"]);
+    /**
+    * Moves content the HTML parser would foster-parent to where it would put
+    * it: in front of the table. Only a tree the parser did not build, or one
+    * changed after the parse, holds such content. Without this, a reparse
+    * reorders the text and can join fragments that were not neighbours.
+    *
+    * @param root The root whose tables should be checked.
+    */
+    const _fosterTableContent = function _fosterTableContent(root) {
+      var _root$querySelectorAl;
+      if (PARSER_MEDIA_TYPE === "application/xhtml+xml") return;
+      const structures = (_root$querySelectorAl = root.querySelectorAll) === null || _root$querySelectorAl === void 0 ? void 0 : _root$querySelectorAl.call(root, TABLE_STRUCTURE);
+      if (!structures || structures.length === 0) return;
+      arrayForEach(structures, structure => {
+        arrayForEach(arraySlice(getChildNodes(structure)), child => {
+          const nodeType = _readNodeType(child);
+          if (!(nodeType === NODE_TYPE.text ? regExpTest(NON_WHITESPACE, child.data) : nodeType === NODE_TYPE.element && !TABLE_CONTENT[stringToLowerCase(_readNodeName(child))])) return;
+          let table = structure;
+          while (table && stringToLowerCase(_readNodeName(table)) !== "table") table = table === root ? null : getParentNode(table);
+          const tableParent = table && table !== root ? getParentNode(table) : null;
+          if (tableParent) try {
+            tableParent.insertBefore(child, table);
+          } catch (_) {}
+        });
+      });
+    };
+    /**
+    * Normalizes `node` and strips template expressions from its own character
+    * data. Template contents and shadow roots are not entered, their own
+    * _sanitizeShadowDOM call scrubs them.
+    *
+    * @param node The root whose own character data should be scrubbed.
+    */
+    const _scrubOwnCharacterData = function _scrubOwnCharacterData(node) {
+      _fosterTableContent(node);
+      node.normalize();
+      const walker = _createNodeIterator(node, true);
+      let previousText = null;
+      let currentNode = walker.nextNode();
+      while (currentNode) {
+        let data = currentNode.data;
+        if (regExpTest(NUL, data)) {
+          data = stringReplace(data, NUL, "");
+          currentNode.data = data;
+        }
+        if (regExpTest(TMPL_MARKER, data)) {
+          data = _stripTemplateExpressions(data);
+          currentNode.data = data;
+        }
+        if (data && _readNodeType(currentNode) === NODE_TYPE.text) {
+          if (previousText) {
+            const tail = previousText.data;
+            const boundary = tail[tail.length - 1] + data[0];
+            if (regExpTest(TMPL_MARKER, boundary)) previousText.data = _stripTemplateExpressions(tail + data[0]);
+          }
+          previousText = currentNode;
+        }
+        currentNode = walker.nextNode();
+      }
+    };
+    /**
+    * Detects DOM clobbering on a form, the only element whose named children
+    * shadow its own properties. Each probe compares a direct read with what
+    * the property has to be.
+    *
+    * @param element element to check for clobbering attacks
+    * @return true if clobbered, false if safe
+    */
+    const _isClobbered = function _isClobbered(element) {
+      const realTagName = getNodeName ? getNodeName(element) : null;
+      if (typeof realTagName !== "string") return false;
+      if (transformCaseFunc(realTagName) !== "form") return false;
+      return typeof element.nodeName !== "string" || typeof element.textContent !== "string" || typeof element.removeChild !== "function" || element.attributes !== getAttributes(element) || typeof element.removeAttribute !== "function" || typeof element.removeAttributeNode !== "function" || typeof element.getAttributeNode !== "function" || typeof element.setAttribute !== "function" || typeof element.namespaceURI !== "string" || typeof element.insertBefore !== "function" || typeof element.hasChildNodes !== "function" || element.nodeType !== getNodeType(element) || element.childNodes !== getChildNodes(element);
+    };
+    /**
+    * Reads nodeType through the cached getter, so the result holds for nodes
+    * from any realm (GHSA-4w3q-35jp-p934) and cannot be clobbered.
+    *
+    * @param value anything
+    * @return the node type, or null if value is not a DOM node
+    */
+    const _nodeTypeOf = function _nodeTypeOf(value) {
+      if (!getNodeType || typeof value !== "object" || value === null) return null;
+      try {
+        const nodeType = getNodeType(value);
+        return typeof nodeType === "number" ? nodeType : null;
+      } catch (_) {
+        return null;
+      }
+    };
+    const _isDocumentFragment = function _isDocumentFragment(value) {
+      return _nodeTypeOf(value) === NODE_TYPE.documentFragment;
+    };
+    const _isNode = function _isNode(value) {
+      return _nodeTypeOf(value) !== null;
+    };
+    function _executeHooks(hooks, currentNode, data) {
+      if (hooks.length === 0) return;
+      arrayForEach(hooks, hook => {
+        hook.call(DOMPurify, currentNode, data, CONFIG);
+      });
+    }
+    /**
+    * Elements in a state the HTML parser never produces: a void element with
+    * children, a text-only element with an element child or, for literal-text
+    * elements, with markup-like text. See VOID_ELEMENTS, LITERAL_TEXT_ELEMENTS
+    * and ESCAPABLE_TEXT_ELEMENTS. Reads textContent, as an XML document
+    * escapes innerHTML. Elements only: a processing instruction's nodeName is
+    * its target and can collide with these names.
+    *
+    * @param currentNode the element to inspect
+    * @param tagName the element's transformCaseFunc'd tag name
+    * @return true if the element must be removed
+    */
+    const _isMalformedElement = function _isMalformedElement(currentNode, tagName) {
+      const isVoid = Boolean(VOID_ELEMENTS[tagName]);
+      const literal = Boolean(LITERAL_TEXT_ELEMENTS[tagName]);
+      if (!isVoid && !literal && !ESCAPABLE_TEXT_ELEMENTS[tagName]) return false;
+      if (_readNamespaceURI(currentNode) !== HTML_NAMESPACE) return false;
+      if (isVoid) return currentNode.hasChildNodes();
+      if (_isNode(currentNode.firstElementChild)) return true;
+      return literal && typeof currentNode.textContent === "string" && regExpTest(ELEMENT_MARKUP_PROBE, currentNode.textContent);
+    };
+    /**
+    * Structural-threat checks that condemn a node regardless of the
+    * allowlists: mXSS via namespace confusion, risky CSS construction,
+    * processing instructions, markup-bearing comments. Pure predicate;
+    * the caller removes. Check order is load-bearing.
+    *
+    * @param currentNode the node to inspect
+    * @param tagName the node's transformCaseFunc'd tag name
+    * @param nodeType the node's type, read through the cached getter
+    * @param root the current walk root
+    * @return true if the node must be removed
+    */
+    const _isUnsafeNode = function _isUnsafeNode(currentNode, tagName, nodeType, root) {
+      if (SAFE_FOR_XML && nodeType === NODE_TYPE.element && !(tagName === "body" && getParentNode(currentNode) === root) && currentNode.hasChildNodes() && !_isNode(currentNode.firstElementChild) && regExpTest(ELEMENT_MARKUP_PROBE, currentNode.textContent) && regExpTest(ELEMENT_MARKUP_PROBE, currentNode.innerHTML)) return true;
+      if (SAFE_FOR_XML && nodeType === NODE_TYPE.element && _isMalformedElement(currentNode, tagName)) return true;
+      if (nodeType === NODE_TYPE.processingInstruction) return true;
+      if (SAFE_FOR_XML && nodeType === NODE_TYPE.comment && regExpTest(COMMENT_UNSAFE, currentNode.data)) return true;
+      return false;
+    };
+    /**
+    * Evaluate a CUSTOM_ELEMENT_HANDLING check (a RegExp or a predicate
+    * function, per the validation in _parseConfig) against a name.
+    * Additional arguments are forwarded to predicate functions - the
+    * attributeNameCheck predicate receives the tag name as its second
+    * argument. A null/absent check never matches.
+    *
+    * @param check the configured tagNameCheck / attributeNameCheck value
+    * @param name the name to test
+    * @param args extra arguments forwarded to a predicate function
+    * @return true if the check matches the name
+    */
+    const _matchesNameCheck = function _matchesNameCheck(check, name) {
+      if (check instanceof RegExp) return regExpTest(check, name);
+      if (check instanceof Function) {
+        for (var _len = arguments.length, args = new Array(_len > 2 ? _len - 2 : 0), _key = 2; _key < _len; _key++) args[_key - 2] = arguments[_key];
+        return Boolean(check(name, ...args));
+      }
+      return false;
+    };
+    /**
+    * Handles a node whose tag is forbidden or not allowlisted: hoists its
+    * content per KEEP_CONTENT and removes it. The one exception is a custom
+    * element allowed via CUSTOM_ELEMENT_HANDLING, which is kept.
+    *
+    * @param currentNode the disallowed node
+    * @param tagName the node's transformCaseFunc'd tag name
+    * @return true if the node was removed, false if kept
+    */
+    const _sanitizeDisallowedNode = function _sanitizeDisallowedNode(currentNode, tagName, root) {
+      if (!FORBID_TAGS[tagName] && _isBasicCustomElement(tagName) && _matchesNameCheck(CUSTOM_ELEMENT_HANDLING.tagNameCheck, tagName)) return false;
+      if (KEEP_CONTENT && !FORBID_CONTENTS[tagName] && !FORBID_CONTENTS[stringToLowerCase(tagName)]) {
+        const parentNode = getParentNode(currentNode);
+        const childNodes = getChildNodes(currentNode);
+        if (childNodes && parentNode && currentNode !== root) {
+          const childCount = childNodes.length;
+          for (let i = childCount - 1; i >= 0; --i) parentNode.insertBefore(childNodes[i], getNextSibling(currentNode));
+        }
+      }
+      _forceRemove(currentNode);
+      return true;
+    };
+    /**
+    * Forks an allowlist off its shared binding (the instance default or the
+    * setConfig() capture) before a hook sees it, so a hook's widening stays
+    * within the call. A set that is already call-local is returned as is.
+    *
+    * @param hookList the uponSanitize* hook array for this event
+    * @param set the current ALLOWED_TAGS / ALLOWED_ATTR binding
+    * @param defaultSet the per-instance DEFAULT_ALLOWED_* constant
+    * @param setConfigSet the captured setConfig() binding, or null
+    * @return a call-local clone if a hook is present and set is still shared,
+    *   else set unchanged
+    */
+    const _forkSharedAllowlist = function _forkSharedAllowlist(hookList, set, defaultSet, setConfigSet) {
+      if (hookList.length === 0) return set;
+      return set === defaultSet || set === setConfigSet ? cloneSet(set) : set;
+    };
+    /**
+    * A hook may have detached the node it was called for. If so, treat it as
+    * removed and stop processing it; the walk root is exempt. On the IN_PLACE
+    * path the detached subtree is neutralized right away.
+    *
+    * @param currentNode the node a hook may have detached
+    * @param root the current walk root
+    * @return true if the node was detached
+    */
+    const _handleHookDetachedNode = function _handleHookDetachedNode(currentNode, root) {
+      if (currentNode === root || getParentNode(currentNode) !== null) return false;
+      if (IN_PLACE) _neutralizeSubtree(currentNode);
+      _unmarkVisited(currentNode);
+      return true;
+    };
+    /**
+    * _sanitizeElements
+    *
+    * @protect nodeName
+    * @protect textContent
+    * @protect removeChild
+    * @param currentNode to check for permission to exist
+    * @return true if node was killed, false if left alive
+    */
+    const _sanitizeElements = function _sanitizeElements(currentNode, root) {
+      _markVisited(currentNode);
+      _executeHooks(hooks.beforeSanitizeElements, currentNode, null);
+      if (_handleHookDetachedNode(currentNode, root)) return true;
+      if (_isClobbered(currentNode)) {
+        _forceRemove(currentNode);
+        return true;
+      }
+      const tagName = transformCaseFunc(_readNodeName(currentNode));
+      const nodeType = _readNodeType(currentNode);
+      ALLOWED_TAGS = _forkSharedAllowlist(hooks.uponSanitizeElement, ALLOWED_TAGS, DEFAULT_ALLOWED_TAGS, SET_CONFIG_ALLOWED_TAGS);
+      _executeHooks(hooks.uponSanitizeElement, currentNode, {
+        tagName,
+        allowedTags: ALLOWED_TAGS
+      });
+      if (_handleHookDetachedNode(currentNode, root)) return true;
+      if (_isUnsafeNode(currentNode, tagName, nodeType, root)) {
+        _forceRemove(currentNode);
+        return true;
+      }
+      if ((FORBID_TAGS[tagName] || !(EXTRA_ELEMENT_HANDLING.tagCheck instanceof Function && EXTRA_ELEMENT_HANDLING.tagCheck(tagName)) && !ALLOWED_TAGS[tagName]) && _sanitizeDisallowedNode(currentNode, tagName, root)) return true;
+      if (nodeType === NODE_TYPE.element && !_checkValidNamespace(currentNode)) {
+        _forceRemove(currentNode);
+        return true;
+      }
+      if ((tagName === "noscript" || tagName === "noembed" || tagName === "noframes") && regExpTest(FALLBACK_TAG_CLOSE, currentNode.innerHTML)) {
+        _forceRemove(currentNode);
+        return true;
+      }
+      if (SAFE_FOR_TEMPLATES && nodeType === NODE_TYPE.text) {
+        const text = currentNode.textContent;
+        const content = _stripTemplateExpressions(text);
+        if (text !== content) {
+          arrayPush(DOMPurify.removed, {
+            element: currentNode.cloneNode()
+          });
+          currentNode.textContent = content;
+        }
+      }
+      _executeHooks(hooks.afterSanitizeElements, currentNode, null);
+      return _handleHookDetachedNode(currentNode, root);
+    };
+    /**
+    * _isValidAttribute
+    *
+    * @param lcTag Lowercase tag name of containing element.
+    * @param lcName Lowercase attribute name.
+    * @param value Attribute value.
+    * @return Returns true if `value` is valid, otherwise false.
+    */
+    const _isValidAttribute = function _isValidAttribute(lcTag, lcName, value) {
+      if (FORBID_ATTR[lcName]) return false;
+      if (_isPatchLinkageAttribute(lcName, lcTag)) return false;
+      if (SANITIZE_DOM && (lcName === "id" || lcName === "name") && (value in document || value in formElement)) return false;
+      const nameIsPermitted = ALLOWED_ATTR[lcName] || EXTRA_ELEMENT_HANDLING.attributeCheck instanceof Function && EXTRA_ELEMENT_HANDLING.attributeCheck(lcName, lcTag);
+      if (ALLOW_DATA_ATTR && regExpTest(DATA_ATTR$1, lcName)) return true;
+      if (ALLOW_ARIA_ATTR && regExpTest(ARIA_ATTR$1, lcName)) return true;
+      if (!nameIsPermitted) return _isBasicCustomElement(lcTag) && _matchesNameCheck(CUSTOM_ELEMENT_HANDLING.tagNameCheck, lcTag) && _matchesNameCheck(CUSTOM_ELEMENT_HANDLING.attributeNameCheck, lcName, lcTag) || lcName === "is" && CUSTOM_ELEMENT_HANDLING.allowCustomizedBuiltInElements && _matchesNameCheck(CUSTOM_ELEMENT_HANDLING.tagNameCheck, value);
+      if (URI_SAFE_ATTRIBUTES[lcName]) return true;
+      const compactValue = stringReplace(value, ATTR_WHITESPACE$1, "");
+      if (regExpTest(IS_ALLOWED_URI$1, compactValue)) return true;
+      if ((lcName === "src" || lcName === "xlink:href" || lcName === "href") && lcTag !== "script" && stringIndexOf(value, "data:") === 0 && DATA_URI_TAGS[lcTag]) return true;
+      if (ALLOW_UNKNOWN_PROTOCOLS && !regExpTest(IS_SCRIPT_OR_DATA$1, compactValue)) return true;
+      return !value;
+    };
+    const RESERVED_CUSTOM_ELEMENT_NAMES = addToSet({}, ["annotation-xml", "color-profile", "font-face", "font-face-format", "font-face-name", "font-face-src", "font-face-uri", "missing-glyph"]);
+    /**
+    * _isBasicCustomElement
+    * checks if at least one dash is included in tagName, and it's not the first char
+    * for more sophisticated checking see https://github.com/sindresorhus/validate-element-name
+    *
+    * @param tagName name of the tag of the node to sanitize
+    * @returns Returns true if the tag name meets the basic criteria for a custom element, otherwise false.
+    */
+    const _isBasicCustomElement = function _isBasicCustomElement(tagName) {
+      return !RESERVED_CUSTOM_ELEMENT_NAMES[stringToLowerCase(tagName)] && regExpTest(CUSTOM_ELEMENT$1, tagName);
+    };
+    /**
+    * Wrap an attribute value in the matching Trusted Types object when
+    * the active policy requires it. Namespaced attributes pass through
+    * unchanged (no TT support yet, see
+    * https://bugs.chromium.org/p/chromium/issues/detail?id=1305293).
+    *
+    * @param lcTag lowercase tag name of the containing element
+    * @param lcName lowercase attribute name
+    * @param namespaceURI the attribute's namespace, if any
+    * @param value the attribute value to wrap
+    * @return the value, wrapped when Trusted Types demand it
+    */
+    const _applyTrustedTypesToAttribute = function _applyTrustedTypesToAttribute(lcTag, lcName, namespaceURI, value) {
+      if (trustedTypesPolicy && typeof trustedTypes === "object" && typeof trustedTypes.getAttributeType === "function" && !namespaceURI) switch (trustedTypes.getAttributeType(lcTag, lcName)) {
+        case "TrustedHTML":
+          return _createTrustedHTML(value);
+        case "TrustedScriptURL":
+          return _createTrustedScriptURL(value);
+      }
+      return value;
+    };
+    /**
+    * Writes a changed attribute value back. If the new value clobbers, the
+    * element is removed; if the write fails, the attribute is.
+    *
+    * @param currentNode the element carrying the attribute
+    * @param name the attribute name as present on the element
+    * @param namespaceURI the attribute's namespace, if any
+    * @param value the new attribute value
+    * @return true if the value was written without introducing clobbering
+    */
+    const _setAttributeValue = function _setAttributeValue(currentNode, name, namespaceURI, value) {
+      try {
+        if (namespaceURI) currentNode.setAttributeNS(namespaceURI, name, value);else currentNode.setAttribute(name, value);
+        if (_isClobbered(currentNode)) {
+          _forceRemove(currentNode);
+          return false;
+        }
+        return true;
+      } catch (_) {
+        _removeAttribute(name, currentNode);
+        return false;
+      }
+    };
+    /**
+    * Value checks that apply before a hook can force-keep an attribute. Also
+    * used by isValidAttribute(), so it never approves a value that sanitize()
+    * would strip.
+    *
+    * @param name the attribute name as found on the node (case preserved)
+    * @param value the attribute value
+    * @returns true if the attribute must be removed because of its value
+    */
+    const _isUnsafeAttributeValue = function _isUnsafeAttributeValue(name, value) {
+      if (SAFE_FOR_XML && regExpTest(ATTR_VALUE_BREAKOUT, value)) return true;
+      return stringToLowerCase(name) === "attributename" && stringIndexOf(value, "href") !== -1;
+    };
+    /**
+    * _sanitizeAttributes
+    *
+    * @protect attributes
+    * @protect nodeName
+    * @protect removeAttribute
+    * @protect setAttribute
+    *
+    * @param currentNode to sanitize
+    * @param root the current walk root
+    */
+    const _sanitizeAttributes = function _sanitizeAttributes(currentNode, root) {
+      _executeHooks(hooks.beforeSanitizeAttributes, currentNode, null);
+      if (_handleHookDetachedNode(currentNode, root)) return;
+      const attributes = _readAttributes(currentNode);
+      if (!attributes || _isClobbered(currentNode)) return;
+      ALLOWED_ATTR = _forkSharedAllowlist(hooks.uponSanitizeAttribute, ALLOWED_ATTR, DEFAULT_ALLOWED_ATTR, SET_CONFIG_ALLOWED_ATTR);
+      const hookEvent = {
+        attrName: "",
+        attrValue: "",
+        keepAttr: true,
+        allowedAttributes: ALLOWED_ATTR,
+        forceKeepAttr: void 0
+      };
+      let l = attributes.length;
+      const lcTag = transformCaseFunc(_readNodeName(currentNode));
+      while (l--) {
+        const attr = attributes[l];
+        if (!attr) continue;
+        const name = attr.name,
+          namespaceURI = attr.namespaceURI,
+          attrValue = attr.value;
+        const lcName = transformCaseFunc(name);
+        const initValue = attrValue;
+        let value = name === "value" ? initValue : stringTrim(initValue);
+        let recreatedNamedProp = false;
+        hookEvent.attrName = lcName;
+        hookEvent.attrValue = value;
+        hookEvent.keepAttr = true;
+        hookEvent.forceKeepAttr = void 0;
+        _executeHooks(hooks.uponSanitizeAttribute, currentNode, hookEvent);
+        value = hookEvent.attrValue;
+        if (SANITIZE_NAMED_PROPS && (lcName === "id" || lcName === "name") && stringIndexOf(value, SANITIZE_NAMED_PROPS_PREFIX) !== 0) {
+          _removeAttribute(name, currentNode, attr);
+          value = SANITIZE_NAMED_PROPS_PREFIX + value;
+          recreatedNamedProp = true;
+        }
+        if (_isUnsafeAttributeValue(name, value)) {
+          _removeAttribute(name, currentNode, attr);
+          continue;
+        }
+        if (hookEvent.forceKeepAttr) continue;
+        if (!hookEvent.keepAttr) {
+          _removeAttribute(name, currentNode, attr);
+          continue;
+        }
+        if (!ALLOW_SELF_CLOSE_IN_ATTR && regExpTest(SELF_CLOSING_TAG, value)) {
+          _removeAttribute(name, currentNode, attr);
+          continue;
+        }
+        if (SAFE_FOR_TEMPLATES) value = _stripTemplateExpressions(value);
+        if (!_isValidAttribute(lcTag, lcName, value)) {
+          _removeAttribute(name, currentNode, attr);
+          continue;
+        }
+        value = _applyTrustedTypesToAttribute(lcTag, lcName, namespaceURI, value);
+        if (value !== initValue) {
+          if (_setAttributeValue(currentNode, name, namespaceURI, value) && recreatedNamedProp) arrayPop(DOMPurify.removed);
+        }
+      }
+      _executeHooks(hooks.afterSanitizeAttributes, currentNode, null);
+      _handleHookDetachedNode(currentNode, root);
+    };
+    /**
+    * Sanitizes one node: the node itself, its attributes and, for a
+    * template, its content.
+    *
+    * @param node the node to sanitize
+    * @param root the current walk root
+    */
+    const _sanitizeNode = function _sanitizeNode(node, root) {
+      _sanitizeElements(node, root);
+      _sanitizeAttributes(node, root);
+      if (_isDocumentFragment(node.content)) _sanitizeShadowDOM2(node.content);
+    };
+    /**
+    * _sanitizeShadowDOM
+    *
+    * @param fragment to iterate over recursively
+    */
+    const _sanitizeShadowDOM2 = function _sanitizeShadowDOM(fragment) {
+      let shadowNode = null;
+      const shadowIterator = _createNodeIterator(fragment);
+      _executeHooks(hooks.beforeSanitizeShadowDOM, fragment, null);
+      while (shadowNode = shadowIterator.nextNode()) {
+        _executeHooks(hooks.uponSanitizeShadowNode, shadowNode, null);
+        _sanitizeNode(shadowNode, fragment);
+        if (_readNodeType(shadowNode) === NODE_TYPE.element) {
+          const innerSr = getShadowRoot(shadowNode);
+          if (_isDocumentFragment(innerSr)) {
+            _sanitizeAttachedShadowRoots(innerSr);
+            _sanitizeShadowDOM2(innerSr);
+          }
+        }
+      }
+      if (SAFE_FOR_TEMPLATES) _scrubOwnCharacterData(fragment);
+      _executeHooks(hooks.afterSanitizeShadowDOM, fragment, null);
+    };
+    /**
+    * Sanitizes every attached shadow root under `root`, since the node
+    * iterator does not enter shadow trees. Needed for IN_PLACE input and for
+    * DOM input whose clonable shadow roots were copied by importNode().
+    *
+    * @param root the subtree root to walk for attached shadow roots
+    */
+    const _sanitizeAttachedShadowRoots = function _sanitizeAttachedShadowRoots(root) {
+      const stack = [{
+        node: root,
+        shadow: null
+      }];
+      while (stack.length > 0) {
+        const item = stack.pop();
+        if (item.shadow) {
+          _sanitizeShadowDOM2(item.shadow);
+          continue;
+        }
+        const node = item.node;
+        const isElement = _readNodeType(node) === NODE_TYPE.element;
+        const childNodes = getChildNodes(node);
+        if (childNodes) for (let i = childNodes.length - 1; i >= 0; --i) stack.push({
+          node: childNodes[i],
+          shadow: null
+        });
+        if (isElement) {
+          const rootName = getNodeName ? getNodeName(node) : null;
+          if (typeof rootName === "string" && transformCaseFunc(rootName) === "template") {
+            const content = node.content;
+            if (_isDocumentFragment(content)) stack.push({
+              node: content,
+              shadow: null
+            });
+          }
+        }
+        if (isElement) {
+          const sr = getShadowRoot(node);
+          if (_isDocumentFragment(sr)) stack.push({
+            node: null,
+            shadow: sr
+          }, {
+            node: sr,
+            shadow: null
+          });
+        }
+      }
+    };
+    const _sanitize = function _sanitize(dirty) {
+      let cfg = arguments.length > 1 && arguments[1] !== void 0 ? arguments[1] : {};
+      let body = null;
+      let importedNode = null;
+      let currentNode = null;
+      let returnNode = null;
+      IS_EMPTY_INPUT = !dirty;
+      if (IS_EMPTY_INPUT) dirty = "<!-->";
+      if (typeof dirty !== "string" && !_isNode(dirty)) {
+        dirty = stringifyValue(dirty);
+        if (typeof dirty !== "string") throw typeErrorCreate("dirty is not a string, aborting");
+      }
+      if (!DOMPurify.isSupported) return dirty;
+      if (SET_CONFIG) {
+        ALLOWED_TAGS = SET_CONFIG_ALLOWED_TAGS;
+        ALLOWED_ATTR = SET_CONFIG_ALLOWED_ATTR;
+      } else _parseConfig(cfg);
+      ACTIVE_CONFIG = CONFIG;
+      DOMPurify.removed = [];
+      const inPlace = IN_PLACE && typeof dirty !== "string" && _isNode(dirty);
+      let inPlaceNodes = [];
+      const outerVisited = IN_PLACE_VISITED;
+      const outerReturns = IN_PLACE_RETURNS;
+      if (inPlace) {
+        _neutralizePatchLinkage(dirty);
+        inPlaceNodes = _collectLiveNodes(dirty);
+        const nn = _readNodeName(dirty);
+        if (typeof nn === "string") {
+          const tagName = transformCaseFunc(nn);
+          if (!ALLOWED_TAGS[tagName] || FORBID_TAGS[tagName]) {
+            _failClosed(dirty, inPlaceNodes);
+            throw typeErrorCreate("root node is forbidden and cannot be sanitized in-place");
+          }
+        }
+        if (_isClobbered(dirty)) {
+          _failClosed(dirty, inPlaceNodes);
+          throw typeErrorCreate("root node is clobbered and cannot be sanitized in-place");
+        }
+        IN_PLACE_VISITED = setCreate();
+        IN_PLACE_RETURNS = mapCreate();
+      } else if (_isNode(dirty)) {
+        body = _initDocument("<!---->");
+        const scratchDocument = body.ownerDocument;
+        importedNode = scratchDocument.importNode(dirty, true);
+        const isHtmlElement = importedNode.nodeType === NODE_TYPE.element && _readNamespaceURI(importedNode) === HTML_NAMESPACE;
+        if (isHtmlElement && scratchDocument.body && importedNode.nodeName === "BODY") {
+          scratchDocument.documentElement.replaceChild(importedNode, scratchDocument.body);
+          body = importedNode;
+        } else if (isHtmlElement && importedNode.nodeName === "HTML") {
+          scratchDocument.replaceChild(importedNode, scratchDocument.documentElement);
+          body = importedNode;
+        } else body.appendChild(importedNode);
+        _sanitizeAttachedShadowRoots(body);
+      } else {
+        if (!RETURN_DOM && !SAFE_FOR_TEMPLATES && !WHOLE_DOCUMENT && dirty.indexOf("<") === -1) return _signOutput(dirty);
+        body = _initDocument(dirty);
+        if (!body) return RETURN_DOM ? null : RETURN_TRUSTED_TYPE ? emptyHTML : "";
+      }
+      if (body && FORCE_BODY) _forceRemove(body.firstChild);
+      const walkRoot = inPlace ? dirty : body;
+      let mirrorObserver = null;
+      try {
+        if (inPlace) {
+          mirrorObserver = _observeMirrorTargets(inPlaceNodes);
+          _sanitizeAttachedShadowRoots(dirty);
+        }
+        const nodeIterator = _createNodeIterator(walkRoot);
+        while (currentNode = nodeIterator.nextNode()) _sanitizeNode(currentNode, walkRoot);
+        if (inPlace) _sanitizeUnvisitedNodes(dirty, inPlaceNodes);
+      } catch (error) {
+        if (inPlace) _failClosed(dirty, inPlaceNodes);
+        throw error;
+      } finally {
+        if (mirrorObserver) _neutralizeMirrorCopies(mirrorObserver);
+        IN_PLACE_VISITED = outerVisited;
+        IN_PLACE_RETURNS = outerReturns;
+      }
+      if (inPlace) {
+        if (_neutralizeDiscarded(dirty, inPlaceNodes)) throw typeErrorCreate("a node selected for removal could not be safely returned; refusing to sanitize in place");
+        if (SAFE_FOR_TEMPLATES) _scrubTemplateExpressions2(dirty);
+        return dirty;
+      }
+      if (RETURN_DOM) {
+        if (SAFE_FOR_TEMPLATES) _scrubTemplateExpressions2(body);
+        if (RETURN_DOM_FRAGMENT) {
+          returnNode = createDocumentFragment.call(body.ownerDocument);
+          while (body.firstChild) returnNode.appendChild(body.firstChild);
+        } else returnNode = body;
+        if (ALLOWED_ATTR.shadowroot || ALLOWED_ATTR.shadowrootmode) returnNode = importNode.call(originalDocument, returnNode, true);
+        return returnNode;
+      }
+      if (SAFE_FOR_TEMPLATES) _scrubOwnCharacterData(body);
+      let serializedHTML = WHOLE_DOCUMENT ? body.outerHTML : body.innerHTML;
+      if (WHOLE_DOCUMENT && ALLOWED_TAGS["!doctype"] && body.ownerDocument && body.ownerDocument.doctype && body.ownerDocument.doctype.name && regExpTest(DOCTYPE_NAME, body.ownerDocument.doctype.name)) serializedHTML = "<!DOCTYPE " + body.ownerDocument.doctype.name + ">\n" + serializedHTML;
+      return _signOutput(serializedHTML);
+    };
+    DOMPurify.sanitize = function (dirty) {
+      let cfg = arguments.length > 1 && arguments[1] !== void 0 ? arguments[1] : {};
+      const outerConfig = ACTIVE_CONFIG;
+      const outerTags = ALLOWED_TAGS;
+      const outerAttr = ALLOWED_ATTR;
+      const outerRemoved = DOMPurify.removed;
+      ACTIVE_CONFIG = null;
+      try {
+        return _sanitize(dirty, cfg);
+      } finally {
+        ACTIVE_CONFIG = outerConfig;
+        if (outerConfig) {
+          if (!SET_CONFIG) _parseConfig(outerConfig);
+          ALLOWED_TAGS = outerTags;
+          ALLOWED_ATTR = outerAttr;
+          DOMPurify.removed = outerRemoved;
+        }
+      }
+    };
+    DOMPurify.setConfig = function () {
+      let cfg = arguments.length > 0 && arguments[0] !== void 0 ? arguments[0] : {};
+      _parseConfig(cfg);
+      SET_CONFIG = true;
+      SET_CONFIG_ALLOWED_TAGS = ALLOWED_TAGS;
+      SET_CONFIG_ALLOWED_ATTR = ALLOWED_ATTR;
+    };
+    DOMPurify.clearConfig = function () {
+      CONFIG = null;
+      SET_CONFIG = false;
+      SET_CONFIG_ALLOWED_TAGS = null;
+      SET_CONFIG_ALLOWED_ATTR = null;
+      trustedTypesPolicy = defaultTrustedTypesPolicy;
+      emptyHTML = "";
+    };
+    DOMPurify.isValidAttribute = function (tag, attr, value) {
+      if (!CONFIG) _parseConfig({});
+      const lcTag = transformCaseFunc(tag);
+      const lcName = transformCaseFunc(attr);
+      if (typeof value === "string" && (_isUnsafeAttributeValue(attr, value) || !ALLOW_SELF_CLOSE_IN_ATTR && regExpTest(SELF_CLOSING_TAG, value))) return false;
+      return _isValidAttribute(lcTag, lcName, value);
+    };
+    DOMPurify.addHook = function (entryPoint, hookFunction) {
+      if (typeof hookFunction !== "function") return;
+      if (!objectHasOwnProperty(hooks, entryPoint)) return;
+      arrayPush(hooks[entryPoint], hookFunction);
+    };
+    DOMPurify.removeHook = function (entryPoint, hookFunction) {
+      if (!objectHasOwnProperty(hooks, entryPoint)) return;
+      if (hookFunction !== void 0) {
+        const index = arrayLastIndexOf(hooks[entryPoint], hookFunction);
+        return index === -1 ? void 0 : arraySplice(hooks[entryPoint], index, 1)[0];
+      }
+      return arrayPop(hooks[entryPoint]);
+    };
+    DOMPurify.removeHooks = function (entryPoint) {
+      if (!objectHasOwnProperty(hooks, entryPoint)) return;
+      hooks[entryPoint] = [];
+    };
+    DOMPurify.removeAllHooks = function () {
+      hooks = _createHooksMap();
+    };
+    return DOMPurify;
+  }
+  var purify_default = createDOMPurify();
+
+  const ALLOWED_ATTRIBUTE_PATTERN = /^data-trix-/;
+  const EVENT_HANDLER_ATTRIBUTE_PATTERN = /^on/i;
+
+  // Configuring the shared DOMPurify instance would replace the configuration an application
+  // set on it, so attributes are validated with an instance of their own. It produces no HTML,
+  // so it needs no Trusted Types policy, and a second "dompurify" policy would violate a CSP
+  // that allows only one.
+  const attributePurifier = purify_default();
+  purify_default.addHook("uponSanitizeAttribute", function (node, data) {
+    if (data.attrName === "data-trix-serialized-attributes") {
+      data.keepAttr = false;
+      return;
+    }
+
+    // SAFE_FOR_XML drops an attribute whose value carries a raw-text closing sequence before
+    // forceKeepAttr is honored. sanitizeElement escapes those brackets in the JSON attachment
+    // attributes first, so only a value that isn't JSON is left for SAFE_FOR_XML to remove.
+    if (ALLOWED_ATTRIBUTE_PATTERN.test(data.attrName)) {
+      data.forceKeepAttr = true;
+    }
+  });
+  const JSON_ATTRIBUTES = "data-trix-attachment data-trix-attributes".split(" ");
+  const DEFAULT_ALLOWED_ATTRIBUTES = "style href src width height language class".split(" ");
+  const DEFAULT_FORBIDDEN_PROTOCOLS = "javascript:".split(" ");
+  // Trix never edits template content. An application renders it as it is, such as quoted
+  // email in a shadow root, so inside a template Trix also keeps the attributes HTML email
+  // uses for layout. The list holds only presentational attributes: none of them submits,
+  // clicks, holds a URL, or names another element by id.
+  const TEMPLATE_PRESENTATIONAL_ATTRIBUTES = ("align alt bgcolor border " + "cellpadding cellspacing clear color colspan dir face lang noshade nowrap rowspan scope size " + "span start summary title valign").split(" ");
+  // A <style> element in sanitized content applies its rules to the whole document, so
+  // attachment content carrying one can exfiltrate data from the page it renders in through
+  // attribute-selector CSS. It's forbidden like <script>.
+  const DEFAULT_FORBIDDEN_ELEMENTS = "script iframe form noscript style".split(" ");
+  class HTMLSanitizer extends BasicObject {
+    static setHTML(element, html, options) {
+      const sanitizedElement = new this(html, options).sanitize();
+      const sanitizedHtml = sanitizedElement.getHTML ? sanitizedElement.getHTML() : sanitizedElement.outerHTML;
+      element.innerHTML = sanitizedHtml;
+    }
+    static createAttributeValidator() {
+      attributePurifier.setConfig(Object.assign({}, dompurify, {
+        TRUSTED_TYPES_POLICY: null
+      }));
+      return (element, name, value) => {
+        if (EVENT_HANDLER_ATTRIBUTE_PATTERN.test(name)) {
+          return false;
+        } else {
+          return attributePurifier.isValidAttribute(tagName(element), name, value);
+        }
+      };
+    }
+    static sanitize(html, options) {
+      const sanitizer = new this(html, options);
+      sanitizer.sanitize();
+      return sanitizer;
+    }
+    constructor(html) {
+      let {
+        allowedAttributes,
+        forbiddenProtocols,
+        forbiddenElements,
+        purifyOptions
+      } = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+      super(...arguments);
+      this.allowedAttributes = allowedAttributes || DEFAULT_ALLOWED_ATTRIBUTES;
+      this.templateAllowedAttributes = this.allowedAttributes.concat(TEMPLATE_PRESENTATIONAL_ATTRIBUTES);
+      this.forbiddenProtocols = forbiddenProtocols || DEFAULT_FORBIDDEN_PROTOCOLS;
+      this.forbiddenElements = forbiddenElements || DEFAULT_FORBIDDEN_ELEMENTS;
+      this.purifyOptions = purifyOptions || {};
+      this.body = createBodyElementForHTML(html);
+    }
+    sanitize() {
+      this.sanitizeElements();
+      this.normalizeListElementNesting();
+      const purifyConfig = Object.assign({}, dompurify, this.purifyOptions);
+      purify_default.setConfig(purifyConfig);
+      this.body = purify_default.sanitize(this.body);
+      return this.body;
+    }
+    getHTML() {
+      return this.body.innerHTML;
+    }
+    getBody() {
+      return this.body;
+    }
+
+    // Private
+
+    sanitizeElements() {
+      const nodesToRemove = [];
+      this.sanitizeTree(this.body, nodesToRemove);
+      nodesToRemove.forEach(node => removeNode(node));
+      return this.body;
+    }
+
+    // A TreeWalker does not descend into a <template>'s content: that content lives in a
+    // separate DocumentFragment rather than as child nodes of the element. Since both the
+    // forbidden-element list and the attribute allowlist ride this one traversal, anything
+    // inside a template would otherwise be left unsanitized by Trix. Recurse into the
+    // fragment, the same way DOMPurify handles this structure in _sanitizeShadowDOM.
+    sanitizeTree(root, nodesToRemove) {
+      let allowedAttributes = arguments.length > 2 && arguments[2] !== undefined ? arguments[2] : this.allowedAttributes;
+      const walker = walkTree(root);
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        switch (node.nodeType) {
+          case Node.ELEMENT_NODE:
+            if (this.elementIsRemovable(node)) {
+              nodesToRemove.push(node);
+            } else {
+              this.sanitizeElement(node, allowedAttributes);
+              if (node.content instanceof DocumentFragment) {
+                this.sanitizeTree(node.content, nodesToRemove, this.templateAllowedAttributes);
+              }
+            }
+            break;
+          case Node.COMMENT_NODE:
+            nodesToRemove.push(node);
+            break;
+        }
+      }
+    }
+    sanitizeElement(element) {
+      let allowedAttributes = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : this.allowedAttributes;
+      if (element.hasAttribute("href")) {
+        if (this.forbiddenProtocols.includes(element.protocol)) {
+          element.removeAttribute("href");
+        }
+      }
+      Array.from(element.attributes).forEach(_ref => {
+        let {
+          name
+        } = _ref;
+        if (!allowedAttributes.includes(name) && name.indexOf("data-trix") !== 0) {
+          element.removeAttribute(name);
+        }
+      });
+
+      // HTML from older Trix versions, server-side renderers and stored content carries the
+      // JSON with literal angle brackets, and SAFE_FOR_XML drops any attribute whose value
+      // contains "</style>" or another raw-text closing sequence. Escaping the brackets before
+      // DOMPurify sees the value leaves it nothing to drop, and JSON.parse reads the same value
+      // back. A value that doesn't parse is left for SAFE_FOR_XML to remove: HTMLParser ignores
+      // it either way, and rewriting it could only turn it into something that parses.
+      JSON_ATTRIBUTES.forEach(name => {
+        const value = element.getAttribute(name);
+        if (value && parsesAsJSON(value)) {
+          element.setAttribute(name, escapeAngleBracketsInJSON(value));
+        }
+      });
+      return element;
+    }
+    normalizeListElementNesting() {
+      Array.from(this.body.querySelectorAll("ul,ol")).forEach(listElement => {
+        const previousElement = listElement.previousElementSibling;
+        if (previousElement) {
+          if (tagName(previousElement) === "li") {
+            previousElement.appendChild(listElement);
+          }
+        }
+      });
+      return this.body;
+    }
+    elementIsRemovable(element) {
+      if ((element === null || element === void 0 ? void 0 : element.nodeType) !== Node.ELEMENT_NODE) return;
+      return this.elementIsForbidden(element) || this.elementIsntSerializable(element);
+    }
+    elementIsForbidden(element) {
+      return this.forbiddenElements.includes(tagName(element));
+    }
+    elementIsntSerializable(element) {
+      return element.getAttribute("data-trix-serialize") === "false" && !nodeIsAttachmentElement(element);
+    }
+  }
+  const parsesAsJSON = string => {
+    try {
+      JSON.parse(string);
+      return true;
+    } catch (error) {
+      return false;
+    }
+  };
+  const CLOSING_HTML_TAG_PATTERN = /<\/html(?=[\t\n\f\r />])/gi;
+
+  // Windows browsers can paste clipboard bytes after the closing </html> tag, and the HTML
+  // parser would append them to the body as text.
+  const removeContentAfterClosingHTMLTag = function (html) {
+    const offset = html.search(CLOSING_HTML_TAG_PATTERN) < 0 ? -1 : offsetOfClosingHTMLTag(html);
+    return offset < 0 ? html : html.slice(0, offset);
+  };
+
+  // The browser's own tokenizer decides which "</html>" is the closing tag: each one is
+  // swapped for a marker start tag and the string parsed, and the first marker that comes out
+  // as an element was a real tag rather than text inside an attribute value, a comment or a
+  // style element. The marker's name carries a token chosen per call, so no element in the
+  // input can pass for one, and its offset is an unquoted attribute value, so that wherever
+  // the marker lands it carries nothing that would change the tokenizer's state there.
+  const offsetOfClosingHTMLTag = function (html) {
+    const marker = "trix-closing-html-tag-".concat(Math.random().toString(36).slice(2));
+    const doc = createInertHTMLDocument();
+    getDocumentProperty("documentElement", doc).innerHTML = html.replace(CLOSING_HTML_TAG_PATTERN, (tag, offset) => "<".concat(marker, " data-offset=").concat(offset));
+    const markers = callDocumentMethodOn(doc, "querySelectorAll", marker);
+    const offsets = Array.from(markers, element => parseInt(element.getAttribute("data-offset"), 10));
+    return offsets.length ? offsets.reduce((lowest, offset) => Math.min(lowest, offset)) : -1;
+  };
+  const createBodyElementForHTML = function () {
+    let html = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : "";
+    const doc = createInertHTMLDocument();
+    getDocumentProperty("documentElement", doc).innerHTML = removeContentAfterClosingHTMLTag(html);
+    const body = getDocumentProperty("body", doc);
+    Array.from(getDocumentProperty("head", doc).querySelectorAll("style")).forEach(element => {
+      body.appendChild(element);
+    });
+    return body;
+  };
+  const createInertHTMLDocument = () => getDocumentProperty("implementation").createHTMLDocument("");
+
+  const {
+    css: css$2
+  } = config;
+  class AttachmentView extends ObjectView {
+    constructor() {
+      super(...arguments);
+      this.attachment = this.object;
+      this.attachment.uploadProgressDelegate = this;
+      this.attachmentPiece = this.options.piece;
+    }
+    createContentNodes() {
+      return [];
+    }
+    createNodes() {
+      let innerElement;
+      const figure = innerElement = makeElement({
+        tagName: "figure",
+        className: this.getClassName(),
+        data: this.getData(),
+        editable: false
+      });
+      const href = this.getHref();
+      if (href) {
+        innerElement = makeElement({
+          tagName: "a",
+          editable: false,
+          attributes: {
+            href,
+            tabindex: -1
+          }
+        });
+        figure.appendChild(innerElement);
+      }
+      if (this.attachment.hasContent()) {
+        HTMLSanitizer.setHTML(innerElement, this.attachment.getContent());
+      } else {
+        this.createContentNodes().forEach(node => {
+          innerElement.appendChild(node);
+        });
+      }
+      innerElement.appendChild(this.createCaptionElement());
+      if (this.attachment.isPending()) {
+        this.progressElement = makeElement({
+          tagName: "progress",
+          attributes: {
+            class: css$2.attachmentProgress,
+            value: this.attachment.getUploadProgress(),
+            max: 100
+          },
+          data: {
+            trixMutable: true,
+            trixStoreKey: ["progressElement", this.attachment.id].join("/")
+          }
+        });
+        figure.appendChild(this.progressElement);
+      }
+      return [createCursorTarget("left"), figure, createCursorTarget("right")];
+    }
+    createCaptionElement() {
+      const figcaption = makeElement({
+        tagName: "figcaption",
+        className: css$2.attachmentCaption
+      });
+      const caption = this.attachmentPiece.getCaption();
+      if (caption) {
+        figcaption.classList.add("".concat(css$2.attachmentCaption, "--edited"));
+        figcaption.textContent = caption;
+      } else {
+        let name, size;
+        const captionConfig = this.getCaptionConfig();
+        if (captionConfig.name) {
+          name = this.attachment.getFilename();
+        }
+        if (captionConfig.size) {
+          size = this.attachment.getFormattedFilesize();
+        }
+        if (name) {
+          const nameElement = makeElement({
+            tagName: "span",
+            className: css$2.attachmentName,
+            textContent: name
+          });
+          figcaption.appendChild(nameElement);
+        }
+        if (size) {
+          if (name) {
+            figcaption.appendChild(callDocumentMethod("createTextNode", " "));
+          }
+          const sizeElement = makeElement({
+            tagName: "span",
+            className: css$2.attachmentSize,
+            textContent: size
+          });
+          figcaption.appendChild(sizeElement);
+        }
+      }
+      return figcaption;
+    }
+    getClassName() {
+      const names = [css$2.attachment, "".concat(css$2.attachment, "--").concat(this.attachment.getType())];
+      const extension = this.attachment.getExtension();
+      if (extension) {
+        names.push("".concat(css$2.attachment, "--").concat(extension));
+      }
+      return names.join(" ");
+    }
+    getData() {
+      const data = {
+        trixAttachment: toJSONAttribute(this.attachment),
+        trixContentType: this.attachment.getContentType(),
+        trixId: this.attachment.id
+      };
+      const {
+        attributes
+      } = this.attachmentPiece;
+      if (!attributes.isEmpty()) {
+        data.trixAttributes = toJSONAttribute(attributes);
+      }
+      if (this.attachment.isPending()) {
+        data.trixSerialize = false;
+      }
+      return data;
+    }
+    getHref() {
+      if (!htmlContainsTagName(this.attachment.getContent(), "a")) {
+        const href = this.attachment.getHref();
+        if (href && purify_default.isValidAttribute("a", "href", href)) {
+          return href;
+        }
+      }
+    }
+    getCaptionConfig() {
+      var _config$attachments$t;
+      const type = this.attachment.getType();
+      const captionConfig = copyObject((_config$attachments$t = attachments[type]) === null || _config$attachments$t === void 0 ? void 0 : _config$attachments$t.caption);
+      if (type === "file") {
+        captionConfig.name = true;
+      }
+      return captionConfig;
+    }
+    findProgressElement() {
+      var _this$findElement;
+      return (_this$findElement = this.findElement()) === null || _this$findElement === void 0 ? void 0 : _this$findElement.querySelector("progress");
+    }
+
+    // Attachment delegate
+
+    attachmentDidChangeUploadProgress() {
+      const value = this.attachment.getUploadProgress();
+      const progressElement = this.findProgressElement();
+      if (progressElement) {
+        progressElement.value = value;
+      }
+    }
+  }
+  const createCursorTarget = name => makeElement({
+    tagName: "span",
+    textContent: ZERO_WIDTH_SPACE,
+    data: {
+      trixCursorTarget: name,
+      trixSerialize: false
+    }
+  });
+
+  // Attachment JSON is emitted with angle brackets escaped so that the HTML Trix produces
+  // survives being pasted back into Trix, whose insertHTML parses under DOMPurify's
+  // SAFE_FOR_XML mode.
+  const toJSONAttribute = object => escapeAngleBracketsInJSON(JSON.stringify(object));
+  const htmlContainsTagName = function (html, tagName) {
+    const div = makeElement("div");
+    HTMLSanitizer.setHTML(div, html || "");
+    return div.querySelector(tagName);
+  };
+
+  class PreviewableAttachmentView extends AttachmentView {
+    constructor() {
+      super(...arguments);
+      this.attachment.previewDelegate = this;
+    }
+    createContentNodes() {
+      this.image = makeElement({
+        tagName: "img",
+        attributes: {
+          src: ""
+        },
+        data: {
+          trixMutable: true
+        }
+      });
+      this.refresh(this.image);
+      return [this.image];
+    }
+    createCaptionElement() {
+      const figcaption = super.createCaptionElement(...arguments);
+      if (!figcaption.textContent) {
+        figcaption.setAttribute("data-trix-placeholder", lang$1.captionPlaceholder);
+      }
+      return figcaption;
+    }
+    refresh(image) {
+      if (!image) {
+        var _this$findElement;
+        image = (_this$findElement = this.findElement()) === null || _this$findElement === void 0 ? void 0 : _this$findElement.querySelector("img");
+      }
+      if (image) {
+        return this.updateAttributesForImage(image);
+      }
+    }
+    updateAttributesForImage(image) {
+      const url = this.attachment.getURL();
+      const previewURL = this.attachment.getPreviewURL();
+      image.src = previewURL || url;
+      if (previewURL === url) {
+        image.removeAttribute("data-trix-serialized-attributes");
+      } else {
+        const serializedAttributes = JSON.stringify({
+          src: url
+        });
+        image.setAttribute("data-trix-serialized-attributes", serializedAttributes);
+      }
+      const width = this.attachment.getWidth();
+      const height = this.attachment.getHeight();
+      const alt = this.attachment.getAttribute("alt");
+      if (width != null) {
+        image.width = width;
+      }
+      if (height != null) {
+        image.height = height;
+      }
+      if (alt != null) {
+        image.alt = alt;
+      }
+      const storeKey = ["imageElement", this.attachment.id, image.src, image.width, image.height].join("/");
+      image.dataset.trixStoreKey = storeKey;
+    }
+
+    // Attachment delegate
+
+    attachmentDidChangeAttributes() {
+      this.refresh(this.image);
+      return this.refresh();
+    }
+  }
+
+  /* eslint-disable
+      no-useless-escape,
+      no-var,
+  */
+  class PieceView extends ObjectView {
+    constructor() {
+      super(...arguments);
+      this.piece = this.object;
+      this.attributes = this.piece.getAttributes();
+      this.textConfig = this.options.textConfig;
+      this.context = this.options.context;
+      if (this.piece.attachment) {
+        this.attachment = this.piece.attachment;
+      } else {
+        this.string = this.piece.toString();
+      }
+    }
+    createNodes() {
+      let nodes = this.attachment ? this.createAttachmentNodes() : this.createStringNodes();
+      const element = this.createElement();
+      if (element) {
+        const innerElement = findInnerElement(element);
+        Array.from(nodes).forEach(node => {
+          innerElement.appendChild(node);
+        });
+        nodes = [element];
+      }
+      return nodes;
+    }
+    createAttachmentNodes() {
+      const constructor = this.attachment.isPreviewable() ? PreviewableAttachmentView : AttachmentView;
+      const view = this.createChildView(constructor, this.piece.attachment, {
+        piece: this.piece
+      });
+      return view.getNodes();
+    }
+    createStringNodes() {
+      var _this$textConfig;
+      if ((_this$textConfig = this.textConfig) !== null && _this$textConfig !== void 0 && _this$textConfig.plaintext) {
+        return [callDocumentMethod("createTextNode", this.string)];
+      } else {
+        const nodes = [];
+        const iterable = this.string.split("\n");
+        for (let index = 0; index < iterable.length; index++) {
+          const substring = iterable[index];
+          if (index > 0) {
+            const element = makeElement("br");
+            nodes.push(element);
+          }
+          if (substring.length) {
+            const node = callDocumentMethod("createTextNode", this.preserveSpaces(substring));
+            nodes.push(node);
+          }
+        }
+        return nodes;
+      }
+    }
+    createElement() {
+      let element, key, value;
+      const styles = {};
+      for (key in this.attributes) {
+        value = this.attributes[key];
+        const config = getTextConfig(key);
+        if (config) {
+          if (config.tagName) {
+            var innerElement;
+            const pendingElement = makeElement(config.tagName);
+            if (innerElement) {
+              innerElement.appendChild(pendingElement);
+              innerElement = pendingElement;
+            } else {
+              element = innerElement = pendingElement;
+            }
+          }
+          if (config.styleProperty) {
+            styles[config.styleProperty] = value;
+          }
+          if (config.style) {
+            for (key in config.style) {
+              value = config.style[key];
+              styles[key] = value;
+            }
+          }
+        }
+      }
+      if (Object.keys(styles).length) {
+        if (!element) {
+          element = makeElement("span");
+        }
+        for (key in styles) {
+          value = styles[key];
+          element.style[key] = value;
+        }
+      }
+      return element;
+    }
+    createContainerElement() {
+      for (const key in this.attributes) {
+        const value = this.attributes[key];
+        const config = getTextConfig(key);
+        if (config) {
+          if (config.groupTagName) {
+            const attributes = {};
+            attributes[key] = value;
+            return makeElement(config.groupTagName, attributes);
+          }
+        }
+      }
+    }
+    preserveSpaces(string) {
+      if (this.context.isLast) {
+        string = string.replace(/\ $/, NON_BREAKING_SPACE);
+      }
+      string = string.replace(/(\S)\ {3}(\S)/g, "$1 ".concat(NON_BREAKING_SPACE, " $2")).replace(/\ {2}/g, "".concat(NON_BREAKING_SPACE, " ")).replace(/\ {2}/g, " ".concat(NON_BREAKING_SPACE));
+      if (this.context.isFirst || this.context.followsWhitespace) {
+        string = string.replace(/^\ /, NON_BREAKING_SPACE);
+      }
+      return string;
+    }
+  }
+
+  /* eslint-disable
+      no-var,
+  */
+  class TextView extends ObjectView {
+    constructor() {
+      super(...arguments);
+      this.text = this.object;
+      this.textConfig = this.options.textConfig;
+    }
+    createNodes() {
+      const nodes = [];
+      const pieces = ObjectGroup.groupObjects(this.getPieces());
+      const lastIndex = pieces.length - 1;
+      for (let index = 0; index < pieces.length; index++) {
+        const piece = pieces[index];
+        const context = {};
+        if (index === 0) {
+          context.isFirst = true;
+        }
+        if (index === lastIndex) {
+          context.isLast = true;
+        }
+        if (endsWithWhitespace(previousPiece)) {
+          context.followsWhitespace = true;
+        }
+        const view = this.findOrCreateCachedChildView(PieceView, piece, {
+          textConfig: this.textConfig,
+          context
+        });
+        nodes.push(...Array.from(view.getNodes() || []));
+        var previousPiece = piece;
+      }
+      return nodes;
+    }
+    getPieces() {
+      return Array.from(this.text.getPieces()).filter(piece => !piece.hasAttribute("blockBreak"));
+    }
+  }
+  const endsWithWhitespace = piece => /\s$/.test(piece === null || piece === void 0 ? void 0 : piece.toString());
+
+  const {
+    css: css$1
+  } = config;
+  class BlockView extends ObjectView {
+    constructor() {
+      super(...arguments);
+      this.block = this.object;
+      this.attributes = this.block.getAttributes();
+    }
+    createNodes() {
+      const comment = callDocumentMethod("createComment", "block");
+      const nodes = [comment];
+      if (this.block.isEmpty()) {
+        nodes.push(makeElement("br"));
+      } else {
+        var _getBlockConfig;
+        const textConfig = (_getBlockConfig = getBlockConfig(this.block.getLastAttribute())) === null || _getBlockConfig === void 0 ? void 0 : _getBlockConfig.text;
+        const textView = this.findOrCreateCachedChildView(TextView, this.block.text, {
+          textConfig
+        });
+        nodes.push(...Array.from(textView.getNodes() || []));
+        if (this.shouldAddExtraNewlineElement()) {
+          nodes.push(makeElement("br"));
+        }
+      }
+      if (this.attributes.length) {
+        return nodes;
+      } else {
+        let attributes$1;
+        const {
+          tagName
+        } = attributes.default;
+        if (this.block.isRTL()) {
+          attributes$1 = {
+            dir: "rtl"
+          };
+        }
+        const element = makeElement({
+          tagName,
+          attributes: attributes$1
+        });
+        nodes.forEach(node => element.appendChild(node));
+        return [element];
+      }
+    }
+    createContainerElement(depth) {
+      const attributes = {};
+      let className;
+      const attributeName = this.attributes[depth];
+      const {
+        tagName,
+        htmlAttributes = []
+      } = getBlockConfig(attributeName);
+      if (depth === 0 && this.block.isRTL()) {
+        Object.assign(attributes, {
+          dir: "rtl"
+        });
+      }
+      if (attributeName === "attachmentGallery") {
+        const size = this.block.getBlockBreakPosition();
+        className = "".concat(css$1.attachmentGallery, " ").concat(css$1.attachmentGallery, "--").concat(size);
+      }
+      Object.entries(this.block.htmlAttributes).forEach(_ref => {
+        let [name, value] = _ref;
+        if (htmlAttributes.includes(name)) {
+          attributes[name] = value;
+        }
+      });
+      return makeElement({
+        tagName,
+        className,
+        attributes
+      });
+    }
+
+    // A single <br> at the end of a block element has no visual representation
+    // so add an extra one.
+    shouldAddExtraNewlineElement() {
+      return /\n\n$/.test(this.block.toString());
+    }
+  }
+
+  class DocumentView extends ObjectView {
+    static render(document) {
+      const element = makeElement("div");
+      const view = new this(document, {
+        element
+      });
+      view.render();
+      view.sync();
+      return element;
+    }
+    constructor() {
+      super(...arguments);
+      this.element = this.options.element;
+      this.elementStore = new ElementStore();
+      this.setDocument(this.object);
+    }
+    setDocument(document) {
+      if (!document.isEqualTo(this.document)) {
+        this.document = this.object = document;
+      }
+    }
+    render() {
+      this.childViews = [];
+      this.shadowElement = makeElement("div");
+      if (!this.document.isEmpty()) {
+        const objects = ObjectGroup.groupObjects(this.document.getBlocks(), {
+          asTree: true
+        });
+        Array.from(objects).forEach(object => {
+          const view = this.findOrCreateCachedChildView(BlockView, object);
+          Array.from(view.getNodes()).map(node => this.shadowElement.appendChild(node));
+        });
+      }
+    }
+    isSynced() {
+      return elementsHaveEqualHTML(this.shadowElement, this.element);
+    }
+    sync() {
+      const render = (element, documentFragment) => {
+        while (element.lastChild) {
+          element.removeChild(element.lastChild);
+        }
+        element.appendChild(documentFragment);
+      };
+      const event = createEvent("trix-before-render", {
+        cancelable: false,
+        attributes: {
+          render
+        }
+      });
+      this.element.dispatchEvent(event);
+      const fragment = this.createDocumentFragmentForSync();
+      event.render(this.element, fragment);
+      return this.didSync();
+    }
+
+    // Private
+
+    didSync() {
+      this.elementStore.reset(findStoredElements(this.element));
+      return defer(() => this.garbageCollectCachedViews());
+    }
+    createDocumentFragmentForSync() {
+      const fragment = callDocumentMethod("createDocumentFragment");
+      Array.from(this.shadowElement.childNodes).forEach(node => {
+        fragment.appendChild(node.cloneNode(true));
+      });
+      Array.from(findStoredElements(fragment)).forEach(element => {
+        const storedElement = this.elementStore.remove(element);
+        if (storedElement) {
+          element.parentNode.replaceChild(storedElement, element);
+        }
+      });
+      return fragment;
+    }
+  }
+  const findStoredElements = element => element.querySelectorAll("[data-trix-store-key]");
+  const elementsHaveEqualHTML = (element, otherElement) => ignoreSpaces(element.innerHTML) === ignoreSpaces(otherElement.innerHTML);
+  const ignoreSpaces = html => html.replace(/&nbsp;/g, " ");
+
+  function _OverloadYield(e, d) {
+    this.v = e, this.k = d;
+  }
+  function _applyDecoratedDescriptor(i, e, r, n, l) {
+    var a = {};
+    return Object.keys(n).forEach(function (i) {
+      a[i] = n[i];
+    }), a.enumerable = !!a.enumerable, a.configurable = !!a.configurable, ("value" in a || a.initializer) && (a.writable = !0), a = r.slice().reverse().reduce(function (r, n) {
+      return n(i, e, r) || r;
+    }, a), l && void 0 !== a.initializer && (a.value = a.initializer ? a.initializer.call(l) : void 0, a.initializer = void 0), void 0 === a.initializer ? (Object.defineProperty(i, e, a), null) : a;
+  }
+  function _applyDecs2311(e, t, n, r, o, i) {
+    var a,
+      c,
+      u,
+      s,
+      f,
+      l,
+      p,
+      d = Symbol.metadata || Symbol.for("Symbol.metadata"),
+      m = Object.defineProperty,
+      h = Object.create,
+      y = [h(null), h(null)],
+      v = t.length;
+    function g(t, n, r) {
+      return function (o, i) {
+        n && (i = o, o = e);
+        for (var a = 0; a < t.length; a++) i = t[a].apply(o, r ? [i] : []);
+        return r ? i : o;
+      };
+    }
+    function b(e, t, n, r) {
+      if ("function" != typeof e && (r || void 0 !== e)) throw new TypeError(t + " must " + (n || "be") + " a function" + (r ? "" : " or undefined"));
+      return e;
+    }
+    function applyDec(e, t, n, r, o, i, u, s, f, l, p) {
+      function d(e) {
+        if (!p(e)) throw new TypeError("Attempted to access private element on non-instance");
+      }
+      var h = [].concat(t[0]),
+        v = t[3],
+        w = !u,
+        D = 1 === o,
+        S = 3 === o,
+        j = 4 === o,
+        E = 2 === o;
+      function I(t, n, r) {
+        return function (o, i) {
+          return n && (i = o, o = e), r && r(o), P[t].call(o, i);
+        };
+      }
+      if (!w) {
+        var P = {},
+          k = [],
+          F = S ? "get" : j || D ? "set" : "value";
+        if (f ? (l || D ? P = {
+          get: _setFunctionName(function () {
+            return v(this);
+          }, r, "get"),
+          set: function (e) {
+            t[4](this, e);
+          }
+        } : P[F] = v, l || _setFunctionName(P[F], r, E ? "" : F)) : l || (P = Object.getOwnPropertyDescriptor(e, r)), !l && !f) {
+          if ((c = y[+s][r]) && 7 !== (c ^ o)) throw Error("Decorating two elements with the same name (" + P[F].name + ") is not supported yet");
+          y[+s][r] = o < 3 ? 1 : o;
+        }
+      }
+      for (var N = e, O = h.length - 1; O >= 0; O -= n ? 2 : 1) {
+        var T = b(h[O], "A decorator", "be", !0),
+          z = n ? h[O - 1] : void 0,
+          A = {},
+          H = {
+            kind: ["field", "accessor", "method", "getter", "setter", "class"][o],
+            name: r,
+            metadata: a,
+            addInitializer: function (e, t) {
+              if (e.v) throw new TypeError("attempted to call addInitializer after decoration was finished");
+              b(t, "An initializer", "be", !0), i.push(t);
+            }.bind(null, A)
+          };
+        if (w) c = T.call(z, N, H), A.v = 1, b(c, "class decorators", "return") && (N = c);else if (H.static = s, H.private = f, c = H.access = {
+          has: f ? p.bind() : function (e) {
+            return r in e;
+          }
+        }, j || (c.get = f ? E ? function (e) {
+          return d(e), P.value;
+        } : I("get", 0, d) : function (e) {
+          return e[r];
+        }), E || S || (c.set = f ? I("set", 0, d) : function (e, t) {
+          e[r] = t;
+        }), N = T.call(z, D ? {
+          get: P.get,
+          set: P.set
+        } : P[F], H), A.v = 1, D) {
+          if ("object" == typeof N && N) (c = b(N.get, "accessor.get")) && (P.get = c), (c = b(N.set, "accessor.set")) && (P.set = c), (c = b(N.init, "accessor.init")) && k.unshift(c);else if (void 0 !== N) throw new TypeError("accessor decorators must return an object with get, set, or init properties or undefined");
+        } else b(N, (l ? "field" : "method") + " decorators", "return") && (l ? k.unshift(N) : P[F] = N);
+      }
+      return o < 2 && u.push(g(k, s, 1), g(i, s, 0)), l || w || (f ? D ? u.splice(-1, 0, I("get", s), I("set", s)) : u.push(E ? P[F] : b.call.bind(P[F])) : m(e, r, P)), N;
+    }
+    function w(e) {
+      return m(e, d, {
+        configurable: !0,
+        enumerable: !0,
+        value: a
+      });
+    }
+    return void 0 !== i && (a = i[d]), a = h(null == a ? null : a), f = [], l = function (e) {
+      e && f.push(g(e));
+    }, p = function (t, r) {
+      for (var i = 0; i < n.length; i++) {
+        var a = n[i],
+          c = a[1],
+          l = 7 & c;
+        if ((8 & c) == t && !l == r) {
+          var p = a[2],
+            d = !!a[3],
+            m = 16 & c;
+          applyDec(t ? e : e.prototype, a, m, d ? "#" + p : _toPropertyKey(p), l, l < 2 ? [] : t ? s = s || [] : u = u || [], f, !!t, d, r, t && d ? function (t) {
+            return _checkInRHS(t) === e;
+          } : o);
+        }
+      }
+    }, p(8, 0), p(0, 0), p(8, 1), p(0, 1), l(u), l(s), c = f, v || w(e), {
+      e: c,
+      get c() {
+        var n = [];
+        return v && [w(e = applyDec(e, [t], r, e.name, 5, n)), g(n, 1)];
+      }
+    };
+  }
+  function _arrayLikeToArray(r, a) {
+    (null == a || a > r.length) && (a = r.length);
+    for (var e = 0, n = Array(a); e < a; e++) n[e] = r[e];
+    return n;
+  }
+  function _arrayWithHoles(r) {
+    var t;
+    if (Array.isArray(r) && ("undefined" == typeof Symbol || (t = r[Symbol.iterator]) === [][Symbol.iterator]) && (t || !(t = r["@@iterator"]) || t === []["@@iterator"])) return r;
+  }
+  function _arrayWithoutHoles(r) {
+    if (Array.isArray(r)) return _arrayLikeToArray(r);
+  }
+  function _assertClassBrand(e, t, n) {
+    if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n;
+    throw new TypeError("Private element is not present on this object");
+  }
+  function _assertThisInitialized(e) {
+    if (void 0 === e) throw new ReferenceError("this hasn't been initialised - super() hasn't been called");
+    return e;
+  }
+  function _asyncGeneratorDelegate(t) {
+    var e = {},
+      n = !1;
+    function pump(e, r) {
+      return n = !0, r = new Promise(function (n) {
+        n(t[e](r));
+      }), {
+        done: !1,
+        value: new _OverloadYield(r, 1)
+      };
+    }
+    return e["undefined" != typeof Symbol && Symbol.iterator || "@@iterator"] = function () {
+      return this;
+    }, e.next = function (t) {
+      return n ? (n = !1, t) : pump("next", t);
+    }, "function" == typeof t.throw && (e.throw = function (t) {
+      if (n) throw n = !1, t;
+      return pump("throw", t);
+    }), "function" == typeof t.return && (e.return = function (t) {
+      return n ? (n = !1, t) : pump("return", t);
+    }), e;
+  }
+  function _asyncIterator(r) {
+    var t,
+      n,
+      o,
+      e = 2;
+    for ("undefined" != typeof Symbol && (n = Symbol.asyncIterator, o = Symbol.iterator); e--;) {
+      if (n && null != (t = r[n])) return t.call(r);
+      if (o && null != (t = r[o])) return new AsyncFromSyncIterator(t.call(r));
+      n = "@@asyncIterator", o = "@@iterator";
+    }
+    throw new TypeError("Object is not async iterable");
+  }
+  function AsyncFromSyncIterator(r) {
+    function AsyncFromSyncIteratorContinuation(r, t) {
+      if (Object(r) !== r) return Promise.reject(new TypeError(r + " is not an object."));
+      var n,
+        o = r.done,
+        e = r.value;
+      try {
+        n = Promise.resolve(e);
+      } catch (r) {
+        if (t && !o) try {
+          closeSyncIterator(t);
+        } catch (r) {}
+        return Promise.reject(r);
+      }
+      return n.then(function (r) {
+        return {
+          value: r,
+          done: o
+        };
+      }, t && !o ? function (r) {
+        try {
+          closeSyncIterator(t);
+        } catch (r) {}
+        throw r;
+      } : void 0);
+    }
+    function closeSyncIterator(r) {
+      var t = r.return;
+      null != t && t.call(r);
+    }
+    return AsyncFromSyncIterator = function (r) {
+      this.s = r, this.n = r.next;
+    }, AsyncFromSyncIterator.prototype = {
+      s: null,
+      n: null,
+      next: function () {
+        return AsyncFromSyncIteratorContinuation(this.n.apply(this.s, arguments), this.s);
+      },
+      return: function (r) {
+        var t = this.s.return;
+        return void 0 === t ? Promise.resolve({
+          value: r,
+          done: !0
+        }) : AsyncFromSyncIteratorContinuation(t.apply(this.s, arguments));
+      },
+      throw: function () {
+        var r = this.s,
+          t = r.throw;
+        return void 0 === t ? new Promise(function (t, n) {
+          closeSyncIterator(r), n(new TypeError("The iterator does not provide a 'throw' method"));
+        }) : AsyncFromSyncIteratorContinuation(t.apply(r, arguments), r);
+      }
+    }, new AsyncFromSyncIterator(r);
+  }
+  function asyncGeneratorStep(n, t, e, r, o, a, c) {
+    try {
+      var i = n[a](c),
+        u = i.value;
+    } catch (n) {
+      return void e(n);
+    }
+    i.done ? t(u) : Promise.resolve(u).then(r, o);
+  }
+  function _asyncToGenerator(n) {
+    return function () {
+      var t = this,
+        e = arguments;
+      return new Promise(function (r, o) {
+        var a = n.apply(t, e);
+        function _next(n) {
+          asyncGeneratorStep(a, r, o, _next, _throw, "next", n);
+        }
+        function _throw(n) {
+          asyncGeneratorStep(a, r, o, _next, _throw, "throw", n);
+        }
+        _next(void 0);
+      });
+    };
+  }
+  function _awaitAsyncGenerator(e) {
+    return new _OverloadYield(e, 0);
+  }
+  function _callSpread(a, e, l) {
+    return a.apply(e, l);
+  }
+  function _callSuper(t, o, e) {
+    return o = _getPrototypeOf(o), _possibleConstructorReturn(t, _isNativeReflectConstruct() ? Reflect.construct(o, e || [], _getPrototypeOf(t).constructor) : o.apply(t, e));
+  }
+  function _checkInRHS(e) {
+    if (Object(e) !== e) throw TypeError("right-hand side of 'in' should be an object, got " + (null !== e ? typeof e : "null"));
+    return e;
+  }
+  function _checkPrivateRedeclaration(e, t) {
+    if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object");
+  }
+  function _classCallCheck(a, n) {
+    if (!(a instanceof n)) throw new TypeError("Cannot call a class as a function");
+  }
+  function _classNameTDZError(e) {
+    throw new ReferenceError('Class "' + e + '" cannot be referenced in computed property keys.');
+  }
+  function _classPrivateFieldGet2(s, a) {
+    return s.get(_assertClassBrand(s, a));
+  }
+  function _classPrivateFieldInitSpec(e, t, a) {
+    _checkPrivateRedeclaration(e, t), t.set(e, a);
+  }
+  function _classPrivateFieldLooseBase(e, t) {
+    if (!{}.hasOwnProperty.call(e, t)) throw new TypeError("attempted to use private field on non-instance");
+    return e;
+  }
+  var id$1 = 0;
+  function _classPrivateFieldLooseKey(e) {
+    return "__private_" + id$1++ + "_" + e;
+  }
+  function _classPrivateFieldSet2(s, a, r) {
+    return s.set(_assertClassBrand(s, a), r), r;
+  }
+  function _classPrivateGetter(s, r, a) {
+    return a(_assertClassBrand(s, r));
+  }
+  function _classPrivateMethodInitSpec(e, a) {
+    _checkPrivateRedeclaration(e, a), a.add(e);
+  }
+  function _classPrivateSetter(s, r, a, t) {
+    return r(_assertClassBrand(s, a), t), t;
+  }
+  function _classStaticPrivateMethodGet(s, a, t) {
+    return _assertClassBrand(a, s), t;
+  }
+  function _construct(t, e, r) {
+    if (_isNativeReflectConstruct()) return Reflect.construct.apply(null, arguments);
+    var o = [null];
+    o.push.apply(o, e);
+    var p = new (t.bind.apply(t, o))();
+    return r && _setPrototypeOf(p, r.prototype), p;
+  }
+  function _defineProperties(e, r) {
+    for (var t = 0; t < r.length; t++) {
+      var o = r[t];
+      o.enumerable = o.enumerable || !1, o.configurable = !0, "value" in o && (o.writable = !0), Object.defineProperty(e, _toPropertyKey(o.key), o);
+    }
+  }
+  function _createClass(e, r, t) {
+    return r && _defineProperties(e.prototype, r), t && _defineProperties(e, t), Object.defineProperty(e, "prototype", {
+      writable: !1
+    }), e;
+  }
+  function _createForOfIteratorHelper(r, e) {
+    var t = "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"];
+    if (!t) {
+      if (Array.isArray(r) || (t = _unsupportedIterableToArray(r)) || e && r && "number" == typeof r.length) {
+        t && (r = t);
+        var n = 0,
+          F = function () {};
+        return {
+          s: F,
+          n: function () {
+            return n >= r.length ? {
+              done: !0
+            } : {
+              done: !1,
+              value: r[n++]
+            };
+          },
+          e: function (r) {
+            throw r;
+          },
+          f: F
+        };
+      }
+      throw new TypeError("Invalid attempt to iterate non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method.");
+    }
+    var o,
+      a = !0,
+      u = !1;
+    return {
+      s: function () {
+        t = t.call(r);
+      },
+      n: function () {
+        var r = t.next();
+        return a = r.done, r;
+      },
+      e: function (r) {
+        u = !0, o = r;
+      },
+      f: function () {
+        try {
+          a || null == t.return || t.return();
+        } finally {
+          if (u) throw o;
+        }
+      }
+    };
+  }
+  function _createForOfIteratorHelperLoose(r, e) {
+    var t = "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"];
+    if (t) return (t = t.call(r)).next.bind(t);
+    if (Array.isArray(r) || (t = _unsupportedIterableToArray(r)) || e && r && "number" == typeof r.length) {
+      t && (r = t);
+      var o = 0;
+      return function () {
+        return o >= r.length ? {
+          done: !0
+        } : {
+          done: !1,
+          value: r[o++]
+        };
+      };
+    }
+    throw new TypeError("Invalid attempt to iterate non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method.");
+  }
+  function _createSuper(t) {
+    var r = _isNativeReflectConstruct();
+    return function () {
+      var e,
+        o = _getPrototypeOf(t);
+      if (r) {
+        var s = _getPrototypeOf(this).constructor;
+        e = Reflect.construct(o, arguments, s);
+      } else e = o.apply(this, arguments);
+      return _possibleConstructorReturn(this, e);
+    };
+  }
+  function _decorate(e, r, t, i) {
+    var o = _getDecoratorsApi();
+    if (i) for (var n = 0; n < i.length; n++) o = i[n](o);
+    var s = r(function (e) {
+        o.initializeInstanceElements(e, a.elements);
+      }, t),
+      a = o.decorateClass(_coalesceClassElements(s.d.map(_createElementDescriptor)), e);
+    return o.initializeClassElements(s.F, a.elements), o.runClassFinishers(s.F, a.finishers);
+  }
+  function _getDecoratorsApi() {
+    _getDecoratorsApi = function () {
+      return e;
+    };
+    var e = {
+      elementsDefinitionOrder: [["method"], ["field"]],
+      initializeInstanceElements: function (e, r) {
+        ["method", "field"].forEach(function (t) {
+          r.forEach(function (r) {
+            r.kind === t && "own" === r.placement && this.defineClassElement(e, r);
+          }, this);
+        }, this);
+      },
+      initializeClassElements: function (e, r) {
+        var t = e.prototype;
+        ["method", "field"].forEach(function (i) {
+          r.forEach(function (r) {
+            var o = r.placement;
+            if (r.kind === i && ("static" === o || "prototype" === o)) {
+              var n = "static" === o ? e : t;
+              this.defineClassElement(n, r);
+            }
+          }, this);
+        }, this);
+      },
+      defineClassElement: function (e, r) {
+        var t = r.descriptor;
+        if ("field" === r.kind) {
+          var i = r.initializer;
+          t = {
+            enumerable: t.enumerable,
+            writable: t.writable,
+            configurable: t.configurable,
+            value: void 0 === i ? void 0 : i.call(e)
+          };
+        }
+        Object.defineProperty(e, r.key, t);
+      },
+      decorateClass: function (e, r) {
+        var t = [],
+          i = [],
+          o = {
+            static: [],
+            prototype: [],
+            own: []
+          };
+        if (e.forEach(function (e) {
+          this.addElementPlacement(e, o);
+        }, this), e.forEach(function (e) {
+          if (!_hasDecorators(e)) return t.push(e);
+          var r = this.decorateElement(e, o);
+          t.push(r.element), t.push.apply(t, r.extras), i.push.apply(i, r.finishers);
+        }, this), !r) return {
+          elements: t,
+          finishers: i
+        };
+        var n = this.decorateConstructor(t, r);
+        return i.push.apply(i, n.finishers), n.finishers = i, n;
+      },
+      addElementPlacement: function (e, r, t) {
+        var i = r[e.placement];
+        if (!t && -1 !== i.indexOf(e.key)) throw new TypeError("Duplicated element (" + e.key + ")");
+        i.push(e.key);
+      },
+      decorateElement: function (e, r) {
+        for (var t = [], i = [], o = e.decorators, n = o.length - 1; n >= 0; n--) {
+          var s = r[e.placement];
+          s.splice(s.indexOf(e.key), 1);
+          var a = this.fromElementDescriptor(e),
+            l = this.toElementFinisherExtras((0, o[n])(a) || a);
+          e = l.element, this.addElementPlacement(e, r), l.finisher && i.push(l.finisher);
+          var c = l.extras;
+          if (c) {
+            for (var p = 0; p < c.length; p++) this.addElementPlacement(c[p], r);
+            t.push.apply(t, c);
+          }
+        }
+        return {
+          element: e,
+          finishers: i,
+          extras: t
+        };
+      },
+      decorateConstructor: function (e, r) {
+        for (var t = [], i = r.length - 1; i >= 0; i--) {
+          var o = this.fromClassDescriptor(e),
+            n = this.toClassDescriptor((0, r[i])(o) || o);
+          if (void 0 !== n.finisher && t.push(n.finisher), void 0 !== n.elements) {
+            e = n.elements;
+            for (var s = 0; s < e.length - 1; s++) for (var a = s + 1; a < e.length; a++) if (e[s].key === e[a].key && e[s].placement === e[a].placement) throw new TypeError("Duplicated element (" + e[s].key + ")");
+          }
+        }
+        return {
+          elements: e,
+          finishers: t
+        };
+      },
+      fromElementDescriptor: function (e) {
+        var r = {
+          kind: e.kind,
+          key: e.key,
+          placement: e.placement,
+          descriptor: e.descriptor
+        };
+        return Object.defineProperty(r, Symbol.toStringTag, {
+          value: "Descriptor",
+          configurable: !0
+        }), "field" === e.kind && (r.initializer = e.initializer), r;
+      },
+      toElementDescriptors: function (e) {
+        if (void 0 !== e) return _toArray(e).map(function (e) {
+          var r = this.toElementDescriptor(e);
+          return this.disallowProperty(e, "finisher", "An element descriptor"), this.disallowProperty(e, "extras", "An element descriptor"), r;
+        }, this);
+      },
+      toElementDescriptor: function (e) {
+        var r = e.kind + "";
+        if ("method" !== r && "field" !== r) throw new TypeError('An element descriptor\'s .kind property must be either "method" or "field", but a decorator created an element descriptor with .kind "' + r + '"');
+        var t = _toPropertyKey(e.key),
+          i = e.placement + "";
+        if ("static" !== i && "prototype" !== i && "own" !== i) throw new TypeError('An element descriptor\'s .placement property must be one of "static", "prototype" or "own", but a decorator created an element descriptor with .placement "' + i + '"');
+        var o = e.descriptor;
+        this.disallowProperty(e, "elements", "An element descriptor");
+        var n = {
+          kind: r,
+          key: t,
+          placement: i,
+          descriptor: Object.assign({}, o)
+        };
+        return "field" !== r ? this.disallowProperty(e, "initializer", "A method descriptor") : (this.disallowProperty(o, "get", "The property descriptor of a field descriptor"), this.disallowProperty(o, "set", "The property descriptor of a field descriptor"), this.disallowProperty(o, "value", "The property descriptor of a field descriptor"), n.initializer = e.initializer), n;
+      },
+      toElementFinisherExtras: function (e) {
+        return {
+          element: this.toElementDescriptor(e),
+          finisher: _optionalCallableProperty(e, "finisher"),
+          extras: this.toElementDescriptors(e.extras)
+        };
+      },
+      fromClassDescriptor: function (e) {
+        var r = {
+          kind: "class",
+          elements: e.map(this.fromElementDescriptor, this)
+        };
+        return Object.defineProperty(r, Symbol.toStringTag, {
+          value: "Descriptor",
+          configurable: !0
+        }), r;
+      },
+      toClassDescriptor: function (e) {
+        var r = e.kind + "";
+        if ("class" !== r) throw new TypeError('A class descriptor\'s .kind property must be "class", but a decorator created a class descriptor with .kind "' + r + '"');
+        this.disallowProperty(e, "key", "A class descriptor"), this.disallowProperty(e, "placement", "A class descriptor"), this.disallowProperty(e, "descriptor", "A class descriptor"), this.disallowProperty(e, "initializer", "A class descriptor"), this.disallowProperty(e, "extras", "A class descriptor");
+        var t = _optionalCallableProperty(e, "finisher");
+        return {
+          elements: this.toElementDescriptors(e.elements),
+          finisher: t
+        };
+      },
+      runClassFinishers: function (e, r) {
+        for (var t = 0; t < r.length; t++) {
+          var i = (0, r[t])(e);
+          if (void 0 !== i) {
+            if ("function" != typeof i) throw new TypeError("Finishers must return a constructor.");
+            e = i;
+          }
+        }
+        return e;
+      },
+      disallowProperty: function (e, r, t) {
+        if (void 0 !== e[r]) throw new TypeError(t + " can't have a ." + r + " property.");
+      }
+    };
+    return e;
+  }
+  function _createElementDescriptor(e) {
+    var r,
+      t = _toPropertyKey(e.key);
+    "method" === e.kind ? r = {
+      value: e.value,
+      writable: !0,
+      configurable: !0,
+      enumerable: !1
+    } : "get" === e.kind ? r = {
+      get: e.value,
+      configurable: !0,
+      enumerable: !1
+    } : "set" === e.kind ? r = {
+      set: e.value,
+      configurable: !0,
+      enumerable: !1
+    } : "field" === e.kind && (r = {
+      configurable: !0,
+      writable: !0,
+      enumerable: !0
+    });
+    var i = {
+      kind: "field" === e.kind ? "field" : "method",
+      key: t,
+      placement: e.static ? "static" : "field" === e.kind ? "own" : "prototype",
+      descriptor: r
+    };
+    return e.decorators && (i.decorators = e.decorators), "field" === e.kind && (i.initializer = e.value), i;
+  }
+  function _coalesceGetterSetter(e, r) {
+    void 0 !== e.descriptor.get ? r.descriptor.get = e.descriptor.get : r.descriptor.set = e.descriptor.set;
+  }
+  function _coalesceClassElements(e) {
+    for (var r = [], isSameElement = function (e) {
+        return "method" === e.kind && e.key === o.key && e.placement === o.placement;
+      }, t = 0; t < e.length; t++) {
+      var i,
+        o = e[t];
+      if ("method" === o.kind && (i = r.find(isSameElement))) {
+        if (_isDataDescriptor(o.descriptor) || _isDataDescriptor(i.descriptor)) {
+          if (_hasDecorators(o) || _hasDecorators(i)) throw new ReferenceError("Duplicated methods (" + o.key + ") can't be decorated.");
+          i.descriptor = o.descriptor;
+        } else {
+          if (_hasDecorators(o)) {
+            if (_hasDecorators(i)) throw new ReferenceError("Decorators can't be placed on different accessors with for the same property (" + o.key + ").");
+            i.decorators = o.decorators;
+          }
+          _coalesceGetterSetter(o, i);
+        }
+      } else r.push(o);
+    }
+    return r;
+  }
+  function _hasDecorators(e) {
+    return e.decorators && e.decorators.length;
+  }
+  function _isDataDescriptor(e) {
+    return void 0 !== e && !(void 0 === e.value && void 0 === e.writable);
+  }
+  function _optionalCallableProperty(e, r) {
+    var t = e[r];
+    if (void 0 !== t && "function" != typeof t) throw new TypeError("Expected '" + r + "' to be a function");
+    return t;
+  }
+  function _defaults(e, r) {
+    for (var t = Object.getOwnPropertyNames(r), o = 0; o < t.length; o++) {
+      var n = t[o],
+        a = Object.getOwnPropertyDescriptor(r, n);
+      a && a.configurable && void 0 === e[n] && Object.defineProperty(e, n, a);
+    }
+    return e;
+  }
+  function _defineAccessor(e, r, n, t) {
+    var c = {
+      configurable: !0,
+      enumerable: !0
+    };
+    return c[e] = t, Object.defineProperty(r, n, c);
+  }
+  function _defineProperty(e, r, t) {
+    return (r = _toPropertyKey(r)) in e ? Object.defineProperty(e, r, {
+      value: t,
+      enumerable: !0,
+      configurable: !0,
+      writable: !0
+    }) : e[r] = t, e;
+  }
+  function _extends() {
+    return _extends = Object.assign ? Object.assign.bind() : function (n) {
+      for (var e = 1; e < arguments.length; e++) {
+        var t = arguments[e];
+        for (var r in t) ({}).hasOwnProperty.call(t, r) && (n[r] = t[r]);
+      }
+      return n;
+    }, _extends.apply(null, arguments);
+  }
+  function _get() {
+    return _get = "undefined" != typeof Reflect && Reflect.get ? Reflect.get.bind() : function (e, t, r) {
+      var p = _superPropBase(e, t);
+      if (p) {
+        var n = Object.getOwnPropertyDescriptor(p, t);
+        return n.get ? n.get.call(arguments.length < 3 ? e : r) : n.value;
+      }
+    }, _get.apply(null, arguments);
+  }
+  function _getPrototypeOf(t) {
+    return _getPrototypeOf = Object.setPrototypeOf ? Object.getPrototypeOf.bind() : function (t) {
+      return t.__proto__ || Object.getPrototypeOf(t);
+    }, _getPrototypeOf(t);
+  }
+  function _identity(t) {
+    return t;
+  }
+  function _importDeferProxy(e) {
+    var t = null,
+      constValue = function (e) {
+        return function () {
+          return e;
+        };
+      },
+      proxy = function (r) {
+        return function (n, o, f) {
+          return "then" === o || o && "string" != typeof o ? r(n, o, f) : (null === t && (t = e()), r(t, o, f));
+        };
+      };
+    return new Proxy({}, {
+      defineProperty: constValue(!1),
+      deleteProperty: constValue(!1),
+      get: proxy(Reflect.get),
+      getOwnPropertyDescriptor: proxy(Reflect.getOwnPropertyDescriptor),
+      getPrototypeOf: constValue(null),
+      isExtensible: constValue(!1),
+      has: proxy(Reflect.has),
+      ownKeys: proxy(Reflect.ownKeys),
+      preventExtensions: constValue(!0),
+      set: constValue(!1),
+      setPrototypeOf: constValue(!1)
+    });
+  }
+  function _inherits(t, e) {
+    if ("function" != typeof e && null !== e) throw new TypeError("Super expression must either be null or a function");
+    t.prototype = Object.create(e && e.prototype, {
+      constructor: {
+        value: t,
+        writable: !0,
+        configurable: !0
+      }
+    }), Object.defineProperty(t, "prototype", {
+      writable: !1
+    }), e && _setPrototypeOf(t, e);
+  }
+  function _inheritsLoose(t, o) {
+    t.prototype = Object.create(o.prototype), t.prototype.constructor = t, _setPrototypeOf(t, o);
+  }
+  function _initializerDefineProperty(e, i, r, l) {
+    r && Object.defineProperty(e, i, {
+      enumerable: r.enumerable,
+      configurable: r.configurable,
+      writable: r.writable,
+      value: r.initializer ? r.initializer.call(l) : void 0
+    });
+  }
+  function _initializerWarningHelper(r, e) {
+    throw Error("Decorating class property failed. Please ensure that transform-class-properties is enabled and runs after the decorators transform.");
+  }
+  function _instanceof(n, e) {
+    return null != e && "undefined" != typeof Symbol && e[Symbol.hasInstance] ? !!e[Symbol.hasInstance](n) : n instanceof e;
+  }
+  function _interopRequireDefault(e) {
+    return e && e.__esModule ? e : {
+      default: e
+    };
+  }
+  var cache;
+  function _interopRequireWildcard(e, t) {
+    if (!t && e && e.__esModule) return e;
+    var r,
+      c,
+      a = Object.defineProperty,
+      n = {
+        __proto__: null,
+        default: e
+      };
+    if (Object(e) !== e) return n;
+    if (cache || "function" != typeof WeakMap || (cache = new WeakMap()), cache) {
+      if (cache.has(e)) return cache.get(e);
+      cache.set(e, n);
+    }
+    for (c in e) "default" !== c && {}.hasOwnProperty.call(e, c) && ((r = a && Object.getOwnPropertyDescriptor(e, c)) && (r.get || r.set) ? a(n, c, r) : n[c] = e[c]);
+    return n;
+  }
+  function _isNativeFunction(t) {
+    try {
+      return -1 !== Function.toString.call(t).indexOf("[native code]");
+    } catch (n) {
+      return "function" == typeof t;
+    }
+  }
+  function _isNativeReflectConstruct() {
+    try {
+      var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {}));
+    } catch (t) {}
+    return (_isNativeReflectConstruct = function () {
+      return !!t;
+    })();
+  }
+  function _iterableToArray(r) {
+    var e = "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"];
+    if (Array.isArray(r) && (null == e || e === ("undefined" != typeof Symbol && [][Symbol.iterator]) || e === []["@@iterator"])) return r;
+    if (null != e) {
+      for (var t, o = [], a = e.call(r); !(t = a.next()).done;) o.push(t.value);
+      return o;
+    }
+  }
+  function _iterableToArrayLimit(r, t) {
+    var e = null == r ? null : "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"];
+    if (Array.isArray(r) && (null == e || e === ("undefined" != typeof Symbol && [][Symbol.iterator]) || e === []["@@iterator"])) return r;
+    if (null != e) {
+      var l,
+        n,
+        i,
+        a,
+        u = [],
+        o = !0,
+        f = !1;
+      try {
+        if (i = (e = e.call(r)).next, 0 === t) {
+          if (Object(e) !== e) return;
+          o = !1;
+        } else for (; !(o = (l = i.call(e)).done) && (u.push(l.value), u.length !== t); o = !0);
+      } catch (r) {
+        f = !0, n = r;
+      } finally {
+        try {
+          if (!o && null != e.return && (a = e.return(), Object(a) !== a)) return;
+        } finally {
+          if (f) throw n;
+        }
+      }
+      return u;
+    }
+  }
+  var REACT_ELEMENT_TYPE;
+  function _jsx(e, r, E, l) {
+    REACT_ELEMENT_TYPE || (REACT_ELEMENT_TYPE = "function" == typeof Symbol && Symbol.for && Symbol.for("react.element") || 60103);
+    var o = e && e.defaultProps,
+      n = arguments.length - 3;
+    if (r || 0 === n || (r = {
+      children: void 0
+    }), 1 === n) r.children = l;else if (n > 1) {
+      for (var t = Array(n), f = 0; f < n; f++) t[f] = arguments[f + 3];
+      r.children = t;
+    }
+    if (r && o) for (var i in o) void 0 === r[i] && (r[i] = o[i]);else r || (r = o || {});
+    return {
+      $$typeof: REACT_ELEMENT_TYPE,
+      type: e,
+      key: void 0 === E ? null : "" + E,
+      ref: null,
+      props: r,
+      _owner: null
+    };
+  }
+  function _maybeArrayLike(r, a, e) {
+    if (a && !Array.isArray(a) && "number" == typeof a.length) {
+      var y = a.length;
+      return _arrayLikeToArray(a, void 0 !== e && e < y ? e : y);
+    }
+    return r(a, e);
+  }
+  function _newArrowCheck(n, r) {
+    if (n !== r) throw new TypeError("Cannot instantiate an arrow function");
+  }
+  function _nonIterableRest() {
+    throw new TypeError("Invalid attempt to destructure non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method.");
+  }
+  function _nonIterableSpread() {
+    throw new TypeError("Invalid attempt to spread non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method.");
+  }
+  function _nullishReceiverError(r) {
+    throw new TypeError("Cannot set property of null or undefined.");
+  }
+  function _objectDestructuringEmpty(t) {
+    if (null == t) throw new TypeError("Cannot destructure " + t);
+  }
+  function ownKeys(e, r) {
+    var t = Object.keys(e);
+    if (Object.getOwnPropertySymbols) {
+      var o = Object.getOwnPropertySymbols(e);
+      r && (o = o.filter(function (r) {
+        return Object.getOwnPropertyDescriptor(e, r).enumerable;
+      })), t.push.apply(t, o);
+    }
+    return t;
+  }
+  function _objectSpread2(e) {
+    for (var r = 1; r < arguments.length; r++) {
+      var t = null != arguments[r] ? arguments[r] : {};
+      r % 2 ? ownKeys(Object(t), !0).forEach(function (r) {
+        _defineProperty(e, r, t[r]);
+      }) : Object.getOwnPropertyDescriptors ? Object.defineProperties(e, Object.getOwnPropertyDescriptors(t)) : ownKeys(Object(t)).forEach(function (r) {
+        Object.defineProperty(e, r, Object.getOwnPropertyDescriptor(t, r));
+      });
+    }
+    return e;
+  }
+  function _objectWithoutProperties(e, t) {
+    if (null == e) return {};
+    var o,
+      r,
+      i = _objectWithoutPropertiesLoose(e, t);
+    if (Object.getOwnPropertySymbols) {
+      var n = Object.getOwnPropertySymbols(e);
+      for (r = 0; r < n.length; r++) o = n[r], -1 === t.indexOf(o) && {}.propertyIsEnumerable.call(e, o) && (i[o] = e[o]);
+    }
+    return i;
+  }
+  function _objectWithoutPropertiesLoose(r, e) {
+    if (null == r) return {};
+    var t = {};
+    for (var n in r) if ({}.hasOwnProperty.call(r, n)) {
+      if (-1 !== e.indexOf(n)) continue;
+      t[n] = r[n];
+    }
+    return t;
+  }
+  function _possibleConstructorReturn(t, e) {
+    if (e && ("object" == typeof e || "function" == typeof e)) return e;
+    if (void 0 !== e) throw new TypeError("Derived constructors may only return object or undefined");
+    return _assertThisInitialized(t);
+  }
+  function _readOnlyError(r) {
+    throw new TypeError('"' + r + '" is read-only');
+  }
+  function _regenerator() {
+    /*! regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT): https://github.com/babel/babel/blob/main/packages/babel-helpers/LICENSE */
+    var e,
+      t,
+      r = "function" == typeof Symbol ? Symbol : {},
+      n = r.iterator || "@@iterator",
+      o = r.toStringTag || "@@toStringTag";
+    function i(r, n, o, i) {
+      var c = n && n.prototype instanceof Generator ? n : Generator,
+        u = Object.create(c.prototype);
+      return _regeneratorDefine(u, "_invoke", function (r, n, o) {
+        var i,
+          c,
+          u,
+          f = 0,
+          p = o || [],
+          y = !1,
+          G = {
+            p: 0,
+            n: 0,
+            v: e,
+            a: d,
+            f: d.bind(e, 4),
+            d: function (t, r) {
+              return i = t, c = 0, u = e, G.n = r, a;
+            }
+          };
+        function d(r, n) {
+          for (c = r, u = n, t = 0; !y && f && !o && t < p.length; t++) {
+            var o,
+              i = p[t],
+              d = G.p,
+              l = i[2];
+            r > 3 ? (o = l === n) && (u = i[(c = i[4]) ? 5 : (c = 3, 3)], i[4] = i[5] = e) : i[0] <= d && ((o = r < 2 && d < i[1]) ? (c = 0, G.v = n, G.n = i[1]) : d < l && (o = r < 3 || i[0] > n || n > l) && (i[4] = r, i[5] = n, G.n = l, c = 0));
+          }
+          if (o || r > 1) return a;
+          throw y = !0, n;
+        }
+        return function (o, p, l) {
+          if (f > 1) throw TypeError("Generator is already running");
+          for (y && 1 === p && d(p, l), c = p, u = l; (t = c < 2 ? e : u) || !y;) {
+            i || (c ? (c > 1 && (G.n = c < 3 ? -1 : u), d(c, u)) : G.v = u);
+            try {
+              if (f = 2, i) {
+                if (c || (o = "next"), t = i[o]) {
+                  if (!(t = t.call(i, u))) throw TypeError("iterator result is not an object");
+                  if (!t.done) return t;
+                  u = t.value, c < 2 && (c = 0);
+                } else 1 === c && (t = i.return) && t.call(i), c < 2 && (u = TypeError("The iterator does not provide a '" + o + "' method"), c = 1);
+                i = e;
+              } else if ((t = (y = G.n < 0) ? u : r.call(n, G)) !== a) break;
+            } catch (t) {
+              i = e, c = 1, u = t;
+            } finally {
+              f = 1;
+            }
+          }
+          return {
+            value: t,
+            done: y
+          };
+        };
+      }(r, o, i), !0), u;
+    }
+    var a = {};
+    function Generator() {}
+    function GeneratorFunction() {}
+    function GeneratorFunctionPrototype() {}
+    t = Object.getPrototypeOf;
+    var c = [][n] ? t(t([][n]())) : (_regeneratorDefine(t = {}, n, function () {
+        return this;
+      }), t),
+      u = GeneratorFunctionPrototype.prototype = Generator.prototype = Object.create(c);
+    function f(e) {
+      return Object.setPrototypeOf ? Object.setPrototypeOf(e, GeneratorFunctionPrototype) : (e.__proto__ = GeneratorFunctionPrototype, _regeneratorDefine(e, o, "GeneratorFunction")), e.prototype = Object.create(u), e;
+    }
+    return GeneratorFunction.prototype = GeneratorFunctionPrototype, _regeneratorDefine(u, "constructor", GeneratorFunctionPrototype), _regeneratorDefine(GeneratorFunctionPrototype, "constructor", GeneratorFunction), GeneratorFunction.displayName = "GeneratorFunction", _regeneratorDefine(GeneratorFunctionPrototype, o, "GeneratorFunction"), _regeneratorDefine(u), _regeneratorDefine(u, o, "Generator"), _regeneratorDefine(u, n, function () {
+      return this;
+    }), _regeneratorDefine(u, "toString", function () {
+      return "[object Generator]";
+    }), (_regenerator = function () {
+      return {
+        w: i,
+        m: f
+      };
+    })();
+  }
+  function _regeneratorAsync(n, e, r, t, o) {
+    var a = _regeneratorAsyncGen(n, e, r, t, o);
+    return a.next().then(function (n) {
+      return n.done ? n.value : a.next();
+    });
+  }
+  function _regeneratorAsyncGen(r, e, t, o, n) {
+    return new _regeneratorAsyncIterator(_regenerator().w(r, e, t, o), n || Promise);
+  }
+  function _regeneratorAsyncIterator(t, e) {
+    function n(r, o, i, f) {
+      try {
+        var c = t[r](o),
+          u = c.value;
+        return u instanceof _OverloadYield ? e.resolve(u.v).then(function (t) {
+          n("next", t, i, f);
+        }, function (t) {
+          n("throw", t, i, f);
+        }) : e.resolve(u).then(function (t) {
+          c.value = t, i(c);
+        }, function (t) {
+          return n("throw", t, i, f);
+        });
+      } catch (t) {
+        f(t);
+      }
+    }
+    var r;
+    this.next || (_regeneratorDefine(_regeneratorAsyncIterator.prototype), _regeneratorDefine(_regeneratorAsyncIterator.prototype, "function" == typeof Symbol && Symbol.asyncIterator || "@asyncIterator", function () {
+      return this;
+    })), _regeneratorDefine(this, "_invoke", function (t, o, i) {
+      function f() {
+        return new e(function (e, r) {
+          n(t, i, e, r);
+        });
+      }
+      return r = r ? r.then(f, f) : f();
+    }, !0);
+  }
+  function _regeneratorDefine(e, r, n, t) {
+    var i = Object.defineProperty;
+    try {
+      i({}, "", {});
+    } catch (e) {
+      i = 0;
+    }
+    _regeneratorDefine = function (e, r, n, t) {
+      function o(r, n) {
+        _regeneratorDefine(e, r, function (e) {
+          return this._invoke(r, n, e);
+        });
+      }
+      r ? i ? i(e, r, {
+        value: n,
+        enumerable: !t,
+        configurable: !t,
+        writable: !t
+      }) : e[r] = n : (o("next", 0), o("throw", 1), o("return", 2));
+    }, _regeneratorDefine(e, r, n, t);
+  }
+  function _regeneratorKeys(e) {
+    var n = Object(e),
+      r = [];
+    for (var t in n) r.unshift(t);
+    return function e() {
+      for (; r.length;) if ((t = r.pop()) in n) return e.value = t, e.done = !1, e;
+      return e.done = !0, e;
+    };
+  }
+  function _regeneratorValues(e) {
+    if (null != e) {
+      var t = e["function" == typeof Symbol && Symbol.iterator || "@@iterator"],
+        r = 0;
+      if (t) return t.call(e);
+      if ("function" == typeof e.next) return e;
+      if (!isNaN(e.length)) return {
+        next: function () {
+          return e && r >= e.length && (e = void 0), {
+            value: e && e[r++],
+            done: !e
+          };
+        }
+      };
+    }
+    throw new TypeError(typeof e + " is not iterable");
+  }
+  function set(e, r, t, o) {
+    return set = "undefined" != typeof Reflect && Reflect.set ? Reflect.set : function (e, r, t, o) {
+      var f,
+        i = _superPropBase(e, r);
+      if (i) {
+        if ((f = Object.getOwnPropertyDescriptor(i, r)).set) return f.set.call(o, t), !0;
+        if (!f.writable) return !1;
+      }
+      if (f = Object.getOwnPropertyDescriptor(o, r)) {
+        if (!f.writable) return !1;
+        f.value = t, Object.defineProperty(o, r, f);
+      } else _defineProperty(o, r, t);
+      return !0;
+    }, set(e, r, t, o);
+  }
+  function _set(e, r, t, o, f) {
+    if (!set(e, r, t, o || e) && f) throw new TypeError("failed to set property");
+    return t;
+  }
+  function _setFunctionName(e, t, n) {
+    "symbol" == typeof t && (t = void 0 !== (t = t.description) ? "[" + t + "]" : "");
+    try {
+      Object.defineProperty(e, "name", {
+        configurable: !0,
+        value: n ? n + " " + t : t
+      });
+    } catch (e) {}
+    return e;
+  }
+  function _setPrototypeOf(t, e) {
+    return _setPrototypeOf = Object.setPrototypeOf ? Object.setPrototypeOf.bind() : function (t, e) {
+      return t.__proto__ = e, t;
+    }, _setPrototypeOf(t, e);
+  }
+  function _skipFirstGeneratorNext(t) {
+    return function () {
+      var r = t.apply(this, arguments);
+      return r.next(), r;
+    };
+  }
+  function _slicedToArray(r, e) {
+    return _iterableToArrayLimit(r, e) || _unsupportedIterableToArray(r, e) || _nonIterableRest();
+  }
+  function _superPropBase(t, o) {
+    for (; !{}.hasOwnProperty.call(t, o) && null !== (t = _getPrototypeOf(t)););
+    return t;
+  }
+  function _superPropGet(t, o, e, r) {
+    var p = _get(_getPrototypeOf(1 & r ? t.prototype : t), o, e);
+    return 2 & r && "function" == typeof p ? function (t) {
+      return p.apply(e, t);
+    } : p;
+  }
+  function _superPropSet(t, e, o, r, p, f) {
+    return _set(_getPrototypeOf(f ? t.prototype : t), e, o, r, p);
+  }
+  function _taggedTemplateLiteral(e, t) {
+    return t || (t = e.slice(0)), Object.freeze(Object.defineProperties(e, {
+      raw: {
+        value: Object.freeze(t)
+      }
+    }));
+  }
+  function _taggedTemplateLiteralLoose(e, t) {
+    return t || (t = e.slice(0)), e.raw = t, e;
+  }
+  function _tdz(e) {
+    throw new ReferenceError(e + " is not defined - temporal dead zone");
+  }
+  function _temporalRef(r, e) {
+    return r === _temporalUndefined ? _tdz(e) : r;
+  }
+  function _temporalUndefined() {}
+  function _toArray(r) {
+    return _iterableToArray(r) || _unsupportedIterableToArray(r) || _nonIterableRest();
+  }
+  function _toConsumableArray(r) {
+    var a = _iterableToArray(r);
+    return a === r ? _arrayLikeToArray(r) : a || _unsupportedIterableToArray(r) || _nonIterableSpread();
+  }
+  function _toPrimitive(t, e) {
+    if ("object" != typeof t || !t) return t;
+    var r;
+    if ("undefined" != typeof Symbol && void 0 !== (r = t[Symbol.toPrimitive])) {
+      var i = r.call(t, e || "default");
+      if ("object" != typeof i) return i;
+      throw new TypeError("@@toPrimitive must return a primitive value.");
+    }
+    return ("string" === e ? String : Number)(t);
+  }
+  function _toPropertyKey(t) {
+    var i = _toPrimitive(t, "string");
+    return "symbol" == typeof i ? i : i + "";
+  }
+  function _toSetter(t, e, n) {
+    e || (e = []);
+    var r = e.length++;
+    return Object.defineProperty({}, "_", {
+      set: function (o) {
+        e[r] = o, t.apply(n, e);
+      }
+    });
+  }
+  function _tsRewriteRelativeImportExtensions(t, e) {
+    return "string" == typeof t && /^\.\.?\//.test(t) ? t.replace(/\.(tsx)$|((?:\.d)?)((?:\.[^./]+)?)\.([cm]?)ts$/i, function (t, s, r, n, o) {
+      return s ? e ? ".jsx" : ".js" : !r || n && o ? r + n + "." + o.toLowerCase() + "js" : t;
+    }) : t;
+  }
+  function _typeof(o) {
+    "@babel/helpers - typeof";
+
+    return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) {
+      return typeof o;
+    } : function (o) {
+      return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o;
+    }, _typeof(o);
+  }
+  function _unsupportedIterableToArray(r, a) {
+    if (r) {
+      if ("string" == typeof r) return _arrayLikeToArray(r, a);
+      var t = {}.toString.call(r).slice(8, -1);
+      return "Object" === t && r.constructor && (t = r.constructor.name), "Map" === t || "Set" === t ? Array.from(r) : "Arguments" === t || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(t) ? _arrayLikeToArray(r, a) : void 0;
+    }
+  }
+  function _usingCtx() {
+    var r = "function" == typeof SuppressedError ? SuppressedError : function (r, e) {
+        var n = Error();
+        return n.name = "SuppressedError", n.error = r, n.suppressed = e, n;
+      },
+      e = {},
+      n = [];
+    function using(r, e) {
+      if (null != e) {
+        if (Object(e) !== e) throw new TypeError("using declarations can only be used with objects, functions, null, or undefined.");
+        if (r) var o = e[Symbol.asyncDispose || Symbol.for("Symbol.asyncDispose")];
+        if (void 0 === o && (o = e[Symbol.dispose || Symbol.for("Symbol.dispose")], r)) var t = o;
+        if ("function" != typeof o) throw new TypeError("Object is not disposable.");
+        t && (o = function () {
+          try {
+            t.call(e);
+          } catch (r) {
+            return Promise.reject(r);
+          }
+        }), n.push({
+          v: e,
+          d: o,
+          a: r
+        });
+      } else r && n.push({
+        d: e,
+        a: r
+      });
+      return e;
+    }
+    return {
+      e: e,
+      u: using.bind(null, !1),
+      a: using.bind(null, !0),
+      d: function () {
+        var o,
+          t = this.e,
+          s = 0;
+        function next() {
+          for (; o = n.pop();) try {
+            if (!o.a && 1 === s) return s = 0, n.push(o), Promise.resolve().then(next);
+            if (o.d) {
+              var r = o.d.call(o.v);
+              if (o.a) return s |= 2, Promise.resolve(r).then(next, err);
+            } else s |= 1;
+          } catch (r) {
+            return err(r);
+          }
+          if (1 === s) return t !== e ? Promise.reject(t) : Promise.resolve();
+          if (t !== e) throw t;
+        }
+        function err(n) {
+          return t = t !== e ? new r(n, t) : n, next();
+        }
+        return next();
+      }
+    };
+  }
+  function _wrapAsyncGenerator(e) {
+    return function () {
+      return new AsyncGenerator(e.apply(this, arguments));
+    };
+  }
+  function AsyncGenerator(e) {
+    var t, n;
+    function resume(t, n) {
+      try {
+        var r = e[t](n),
+          o = r.value,
+          u = o instanceof _OverloadYield;
+        Promise.resolve(u ? o.v : o).then(function (n) {
+          if (u) {
+            var i = "return" === t && o.k ? t : "next";
+            if (!o.k || n.done) return resume(i, n);
+            n = e[i](n).value;
+          }
+          settle(!!r.done, n);
+        }, function (e) {
+          resume("throw", e);
+        });
+      } catch (e) {
+        settle(2, e);
+      }
+    }
+    function settle(e, r) {
+      2 === e ? t.reject(r) : t.resolve({
+        value: r,
+        done: e
+      }), (t = t.next) ? resume(t.key, t.arg) : n = null;
+    }
+    this._invoke = function (e, r) {
+      return new Promise(function (o, u) {
+        var i = {
+          key: e,
+          arg: r,
+          resolve: o,
+          reject: u,
+          next: null
+        };
+        n ? n = n.next = i : (t = n = i, resume(e, r));
+      });
+    }, "function" != typeof e.return && (this.return = void 0);
+  }
+  AsyncGenerator.prototype["function" == typeof Symbol && Symbol.asyncIterator || "@@asyncIterator"] = function () {
+    return this;
+  }, AsyncGenerator.prototype.next = function (e) {
+    return this._invoke("next", e);
+  }, AsyncGenerator.prototype.throw = function (e) {
+    return this._invoke("throw", e);
+  }, AsyncGenerator.prototype.return = function (e) {
+    return this._invoke("return", e);
+  };
+  function _wrapNativeSuper(t) {
+    var r = "function" == typeof Map ? new Map() : void 0;
+    return _wrapNativeSuper = function (t) {
+      if (null === t || !_isNativeFunction(t)) return t;
+      if ("function" != typeof t) throw new TypeError("Super expression must either be null or a function");
+      if (void 0 !== r) {
+        if (r.has(t)) return r.get(t);
+        r.set(t, Wrapper);
+      }
+      function Wrapper() {
+        return _construct(t, arguments, _getPrototypeOf(this).constructor);
+      }
+      return Wrapper.prototype = Object.create(t.prototype, {
+        constructor: {
+          value: Wrapper,
+          enumerable: !1,
+          writable: !0,
+          configurable: !0
+        }
+      }), _setPrototypeOf(Wrapper, t);
+    }, _wrapNativeSuper(t);
+  }
+  function _wrapRegExp() {
+    _wrapRegExp = function (e, r) {
+      return new BabelRegExp(e, void 0, r);
+    };
+    var e = RegExp.prototype,
+      r = new WeakMap();
+    function BabelRegExp(e, t, p) {
+      var o = RegExp(e, t);
+      return r.set(o, p || r.get(e)), _setPrototypeOf(o, BabelRegExp.prototype);
+    }
+    function buildGroups(e, t) {
+      var p = r.get(t);
+      return Object.keys(p).reduce(function (r, t) {
+        var o = p[t];
+        if ("number" == typeof o) r[t] = e[o];else {
+          for (var i = 0; void 0 === e[o[i]] && i + 1 < o.length;) i++;
+          r[t] = e[o[i]];
+        }
+        return r;
+      }, Object.create(null));
+    }
+    return _inherits(BabelRegExp, RegExp), BabelRegExp.prototype.exec = function (r) {
+      var t = e.exec.call(this, r);
+      if (t) {
+        t.groups = buildGroups(t, this);
+        var p = t.indices;
+        p && (p.groups = buildGroups(p, this));
+      }
+      return t;
+    }, BabelRegExp.prototype[Symbol.replace] = function (t, p) {
+      if ("string" == typeof p) {
+        var o = r.get(this);
+        return e[Symbol.replace].call(this, t, p.replace(/\$<([^>]+)(>|$)/g, function (e, r, t) {
+          if ("" === t) return e;
+          var p = o[r];
+          return Array.isArray(p) ? "$" + p.join("$") : "number" == typeof p ? "$" + p : "";
+        }));
+      }
+      if ("function" == typeof p) {
+        var i = this;
+        return e[Symbol.replace].call(this, t, function () {
+          var e = arguments;
+          return "object" != typeof e[e.length - 1] && (e = [].slice.call(e)).push(buildGroups(e, i)), p.apply(this, e);
+        });
+      }
+      return e[Symbol.replace].call(this, t, p);
+    }, _wrapRegExp.apply(this, arguments);
+  }
+  function _writeOnlyError(r) {
+    throw new TypeError('"' + r + '" is write-only');
+  }
+  function _AwaitValue(t) {
+    this.wrapped = t;
+  }
+  function old_createMetadataMethodsForProperty(e, t, a, r) {
+    return {
+      getMetadata: function (o) {
+        old_assertNotFinished(r, "getMetadata"), old_assertMetadataKey(o);
+        var i = e[o];
+        if (void 0 !== i) if (1 === t) {
+          var n = i.public;
+          if (void 0 !== n) return n[a];
+        } else if (2 === t) {
+          var l = i.private;
+          if (void 0 !== l) return l.get(a);
+        } else if (Object.hasOwnProperty.call(i, "constructor")) return i.constructor;
+      },
+      setMetadata: function (o, i) {
+        old_assertNotFinished(r, "setMetadata"), old_assertMetadataKey(o);
+        var n = e[o];
+        if (void 0 === n && (n = e[o] = {}), 1 === t) {
+          var l = n.public;
+          void 0 === l && (l = n.public = {}), l[a] = i;
+        } else if (2 === t) {
+          var s = n.priv;
+          void 0 === s && (s = n.private = new Map()), s.set(a, i);
+        } else n.constructor = i;
+      }
+    };
+  }
+  function old_convertMetadataMapToFinal(e, t) {
+    var a = e[Symbol.metadata || Symbol.for("Symbol.metadata")],
+      r = Object.getOwnPropertySymbols(t);
+    if (0 !== r.length) {
+      for (var o = 0; o < r.length; o++) {
+        var i = r[o],
+          n = t[i],
+          l = a ? a[i] : null,
+          s = n.public,
+          c = l ? l.public : null;
+        s && c && Object.setPrototypeOf(s, c);
+        var d = n.private;
+        if (d) {
+          var u = Array.from(d.values()),
+            f = l ? l.private : null;
+          f && (u = u.concat(f)), n.private = u;
+        }
+        l && Object.setPrototypeOf(n, l);
+      }
+      a && Object.setPrototypeOf(t, a), e[Symbol.metadata || Symbol.for("Symbol.metadata")] = t;
+    }
+  }
+  function old_createAddInitializerMethod(e, t) {
+    return function (a) {
+      old_assertNotFinished(t, "addInitializer"), old_assertCallable(a, "An initializer"), e.push(a);
+    };
+  }
+  function old_memberDec(e, t, a, r, o, i, n, l, s) {
+    var c;
+    switch (i) {
+      case 1:
+        c = "accessor";
+        break;
+      case 2:
+        c = "method";
+        break;
+      case 3:
+        c = "getter";
+        break;
+      case 4:
+        c = "setter";
+        break;
+      default:
+        c = "field";
+    }
+    var d,
+      u,
+      f = {
+        kind: c,
+        name: l ? "#" + t : _toPropertyKey(t),
+        isStatic: n,
+        isPrivate: l
+      },
+      p = {
+        v: !1
+      };
+    if (0 !== i && (f.addInitializer = old_createAddInitializerMethod(o, p)), l) {
+      d = 2, u = Symbol(t);
+      var v = {};
+      0 === i ? (v.get = a.get, v.set = a.set) : 2 === i ? v.get = function () {
+        return a.value;
+      } : (1 !== i && 3 !== i || (v.get = function () {
+        return a.get.call(this);
+      }), 1 !== i && 4 !== i || (v.set = function (e) {
+        a.set.call(this, e);
+      })), f.access = v;
+    } else d = 1, u = t;
+    try {
+      return e(s, Object.assign(f, old_createMetadataMethodsForProperty(r, d, u, p)));
+    } finally {
+      p.v = !0;
+    }
+  }
+  function old_assertNotFinished(e, t) {
+    if (e.v) throw Error("attempted to call " + t + " after decoration was finished");
+  }
+  function old_assertMetadataKey(e) {
+    if ("symbol" != typeof e) throw new TypeError("Metadata keys must be symbols, received: " + e);
+  }
+  function old_assertCallable(e, t) {
+    if ("function" != typeof e) throw new TypeError(t + " must be a function");
+  }
+  function old_assertValidReturnValue(e, t) {
+    var a = typeof t;
+    if (1 === e) {
+      if ("object" !== a || null === t) throw new TypeError("accessor decorators must return an object with get, set, or init properties or void 0");
+      void 0 !== t.get && old_assertCallable(t.get, "accessor.get"), void 0 !== t.set && old_assertCallable(t.set, "accessor.set"), void 0 !== t.init && old_assertCallable(t.init, "accessor.init"), void 0 !== t.initializer && old_assertCallable(t.initializer, "accessor.initializer");
+    } else if ("function" !== a) throw new TypeError((0 === e ? "field" : 10 === e ? "class" : "method") + " decorators must return a function or void 0");
+  }
+  function old_getInit(e) {
+    var t;
+    return null == (t = e.init) && (t = e.initializer) && void 0 !== console && console.warn(".initializer has been renamed to .init as of March 2022"), t;
+  }
+  function old_applyMemberDec(e, t, a, r, o, i, n, l, s) {
+    var c,
+      d,
+      u,
+      f,
+      p,
+      v,
+      y,
+      h = a[0];
+    if (n ? (0 === o || 1 === o ? (c = {
+      get: a[3],
+      set: a[4]
+    }, u = "get") : 3 === o ? (c = {
+      get: a[3]
+    }, u = "get") : 4 === o ? (c = {
+      set: a[3]
+    }, u = "set") : c = {
+      value: a[3]
+    }, 0 !== o && (1 === o && _setFunctionName(a[4], "#" + r, "set"), _setFunctionName(a[3], "#" + r, u))) : 0 !== o && (c = Object.getOwnPropertyDescriptor(t, r)), 1 === o ? f = {
+      get: c.get,
+      set: c.set
+    } : 2 === o ? f = c.value : 3 === o ? f = c.get : 4 === o && (f = c.set), "function" == typeof h) void 0 !== (p = old_memberDec(h, r, c, l, s, o, i, n, f)) && (old_assertValidReturnValue(o, p), 0 === o ? d = p : 1 === o ? (d = old_getInit(p), v = p.get || f.get, y = p.set || f.set, f = {
+      get: v,
+      set: y
+    }) : f = p);else for (var m = h.length - 1; m >= 0; m--) {
+      var b;
+      void 0 !== (p = old_memberDec(h[m], r, c, l, s, o, i, n, f)) && (old_assertValidReturnValue(o, p), 0 === o ? b = p : 1 === o ? (b = old_getInit(p), v = p.get || f.get, y = p.set || f.set, f = {
+        get: v,
+        set: y
+      }) : f = p, void 0 !== b && (void 0 === d ? d = b : "function" == typeof d ? d = [d, b] : d.push(b)));
+    }
+    if (0 === o || 1 === o) {
+      if (void 0 === d) d = function (e, t) {
+        return t;
+      };else if ("function" != typeof d) {
+        var g = d;
+        d = function (e, t) {
+          for (var a = t, r = 0; r < g.length; r++) a = g[r].call(e, a);
+          return a;
+        };
+      } else {
+        var _ = d;
+        d = function (e, t) {
+          return _.call(e, t);
+        };
+      }
+      e.push(d);
+    }
+    0 !== o && (1 === o ? (c.get = f.get, c.set = f.set) : 2 === o ? c.value = f : 3 === o ? c.get = f : 4 === o && (c.set = f), n ? 1 === o ? (e.push(function (e, t) {
+      return f.get.call(e, t);
+    }), e.push(function (e, t) {
+      return f.set.call(e, t);
+    })) : 2 === o ? e.push(f) : e.push(function (e, t) {
+      return f.call(e, t);
+    }) : Object.defineProperty(t, r, c));
+  }
+  function old_applyMemberDecs(e, t, a, r, o) {
+    for (var i, n, l = new Map(), s = new Map(), c = 0; c < o.length; c++) {
+      var d = o[c];
+      if (Array.isArray(d)) {
+        var u,
+          f,
+          p,
+          v = d[1],
+          y = d[2],
+          h = d.length > 3,
+          m = v >= 5;
+        if (m ? (u = t, f = r, 0 != (v -= 5) && (p = n = n || [])) : (u = t.prototype, f = a, 0 !== v && (p = i = i || [])), 0 !== v && !h) {
+          var b = m ? s : l,
+            g = b.get(y) || 0;
+          if (!0 === g || 3 === g && 4 !== v || 4 === g && 3 !== v) throw Error("Attempted to decorate a public method/accessor that has the same name as a previously decorated public method/accessor. This is not currently supported by the decorators plugin. Property name was: " + y);
+          !g && v > 2 ? b.set(y, v) : b.set(y, !0);
+        }
+        old_applyMemberDec(e, u, d, y, v, m, h, f, p);
+      }
+    }
+    old_pushInitializers(e, i), old_pushInitializers(e, n);
+  }
+  function old_pushInitializers(e, t) {
+    t && e.push(function (e) {
+      for (var a = 0; a < t.length; a++) t[a].call(e);
+      return e;
+    });
+  }
+  function old_applyClassDecs(e, t, a, r) {
+    if (r.length > 0) {
+      for (var o = [], i = t, n = t.name, l = r.length - 1; l >= 0; l--) {
+        var s = {
+          v: !1
+        };
+        try {
+          var c = Object.assign({
+              kind: "class",
+              name: n,
+              addInitializer: old_createAddInitializerMethod(o, s)
+            }, old_createMetadataMethodsForProperty(a, 0, n, s)),
+            d = r[l](i, c);
+        } finally {
+          s.v = !0;
+        }
+        void 0 !== d && (old_assertValidReturnValue(10, d), i = d);
+      }
+      e.push(i, function () {
+        for (var e = 0; e < o.length; e++) o[e].call(i);
+      });
+    }
+  }
+  function _applyDecs(e, t, a) {
+    var r = [],
+      o = {},
+      i = {};
+    return old_applyMemberDecs(r, e, i, o, t), old_convertMetadataMapToFinal(e.prototype, i), old_applyClassDecs(r, e, o, a), old_convertMetadataMapToFinal(e, o), r;
+  }
+  function applyDecs2203Factory() {
+    function createAddInitializerMethod(e, t) {
+      return function (r) {
+        !function (e) {
+          if (e.v) throw Error("attempted to call addInitializer after decoration was finished");
+        }(t), assertCallable(r, "An initializer"), e.push(r);
+      };
+    }
+    function memberDec(e, t, r, a, n, i, s, o) {
+      var c;
+      switch (n) {
+        case 1:
+          c = "accessor";
+          break;
+        case 2:
+          c = "method";
+          break;
+        case 3:
+          c = "getter";
+          break;
+        case 4:
+          c = "setter";
+          break;
+        default:
+          c = "field";
+      }
+      var l,
+        u,
+        f = {
+          kind: c,
+          name: s ? "#" + t : t,
+          static: i,
+          private: s
+        },
+        p = {
+          v: !1
+        };
+      0 !== n && (f.addInitializer = createAddInitializerMethod(a, p)), 0 === n ? s ? (l = r.get, u = r.set) : (l = function () {
+        return this[t];
+      }, u = function (e) {
+        this[t] = e;
+      }) : 2 === n ? l = function () {
+        return r.value;
+      } : (1 !== n && 3 !== n || (l = function () {
+        return r.get.call(this);
+      }), 1 !== n && 4 !== n || (u = function (e) {
+        r.set.call(this, e);
+      })), f.access = l && u ? {
+        get: l,
+        set: u
+      } : l ? {
+        get: l
+      } : {
+        set: u
+      };
+      try {
+        return e(o, f);
+      } finally {
+        p.v = !0;
+      }
+    }
+    function assertCallable(e, t) {
+      if ("function" != typeof e) throw new TypeError(t + " must be a function");
+    }
+    function assertValidReturnValue(e, t) {
+      var r = typeof t;
+      if (1 === e) {
+        if ("object" !== r || null === t) throw new TypeError("accessor decorators must return an object with get, set, or init properties or void 0");
+        void 0 !== t.get && assertCallable(t.get, "accessor.get"), void 0 !== t.set && assertCallable(t.set, "accessor.set"), void 0 !== t.init && assertCallable(t.init, "accessor.init");
+      } else if ("function" !== r) throw new TypeError((0 === e ? "field" : 10 === e ? "class" : "method") + " decorators must return a function or void 0");
+    }
+    function applyMemberDec(e, t, r, a, n, i, s, o) {
+      var c,
+        l,
+        u,
+        f,
+        p,
+        d,
+        h = r[0];
+      if (s ? c = 0 === n || 1 === n ? {
+        get: r[3],
+        set: r[4]
+      } : 3 === n ? {
+        get: r[3]
+      } : 4 === n ? {
+        set: r[3]
+      } : {
+        value: r[3]
+      } : 0 !== n && (c = Object.getOwnPropertyDescriptor(t, a)), 1 === n ? u = {
+        get: c.get,
+        set: c.set
+      } : 2 === n ? u = c.value : 3 === n ? u = c.get : 4 === n && (u = c.set), "function" == typeof h) void 0 !== (f = memberDec(h, a, c, o, n, i, s, u)) && (assertValidReturnValue(n, f), 0 === n ? l = f : 1 === n ? (l = f.init, p = f.get || u.get, d = f.set || u.set, u = {
+        get: p,
+        set: d
+      }) : u = f);else for (var v = h.length - 1; v >= 0; v--) {
+        var g;
+        void 0 !== (f = memberDec(h[v], a, c, o, n, i, s, u)) && (assertValidReturnValue(n, f), 0 === n ? g = f : 1 === n ? (g = f.init, p = f.get || u.get, d = f.set || u.set, u = {
+          get: p,
+          set: d
+        }) : u = f, void 0 !== g && (void 0 === l ? l = g : "function" == typeof l ? l = [l, g] : l.push(g)));
+      }
+      if (0 === n || 1 === n) {
+        if (void 0 === l) l = function (e, t) {
+          return t;
+        };else if ("function" != typeof l) {
+          var y = l;
+          l = function (e, t) {
+            for (var r = t, a = 0; a < y.length; a++) r = y[a].call(e, r);
+            return r;
+          };
+        } else {
+          var m = l;
+          l = function (e, t) {
+            return m.call(e, t);
+          };
+        }
+        e.push(l);
+      }
+      0 !== n && (1 === n ? (c.get = u.get, c.set = u.set) : 2 === n ? c.value = u : 3 === n ? c.get = u : 4 === n && (c.set = u), s ? 1 === n ? (e.push(function (e, t) {
+        return u.get.call(e, t);
+      }), e.push(function (e, t) {
+        return u.set.call(e, t);
+      })) : 2 === n ? e.push(u) : e.push(function (e, t) {
+        return u.call(e, t);
+      }) : Object.defineProperty(t, a, c));
+    }
+    function pushInitializers(e, t) {
+      t && e.push(function (e) {
+        for (var r = 0; r < t.length; r++) t[r].call(e);
+        return e;
+      });
+    }
+    return function (e, t, r) {
+      var a = [];
+      return function (e, t, r) {
+        for (var a, n, i = new Map(), s = new Map(), o = 0; o < r.length; o++) {
+          var c = r[o];
+          if (Array.isArray(c)) {
+            var l,
+              u,
+              f = c[1],
+              p = c[2],
+              d = c.length > 3,
+              h = f >= 5;
+            if (h ? (l = t, 0 != (f -= 5) && (u = n = n || [])) : (l = t.prototype, 0 !== f && (u = a = a || [])), 0 !== f && !d) {
+              var v = h ? s : i,
+                g = v.get(p) || 0;
+              if (!0 === g || 3 === g && 4 !== f || 4 === g && 3 !== f) throw Error("Attempted to decorate a public method/accessor that has the same name as a previously decorated public method/accessor. This is not currently supported by the decorators plugin. Property name was: " + p);
+              !g && f > 2 ? v.set(p, f) : v.set(p, !0);
+            }
+            applyMemberDec(e, l, c, p, f, h, d, u);
+          }
+        }
+        pushInitializers(e, a), pushInitializers(e, n);
+      }(a, e, t), function (e, t, r) {
+        if (r.length > 0) {
+          for (var a = [], n = t, i = t.name, s = r.length - 1; s >= 0; s--) {
+            var o = {
+              v: !1
+            };
+            try {
+              var c = r[s](n, {
+                kind: "class",
+                name: i,
+                addInitializer: createAddInitializerMethod(a, o)
+              });
+            } finally {
+              o.v = !0;
+            }
+            void 0 !== c && (assertValidReturnValue(10, c), n = c);
+          }
+          e.push(n, function () {
+            for (var e = 0; e < a.length; e++) a[e].call(n);
+          });
+        }
+      }(a, e, r), a;
+    };
+  }
+  var applyDecs2203Impl;
+  function _applyDecs2203(e, t, r) {
+    return (applyDecs2203Impl = applyDecs2203Impl || applyDecs2203Factory())(e, t, r);
+  }
+  function applyDecs2203RFactory() {
+    function createAddInitializerMethod(e, t) {
+      return function (r) {
+        !function (e) {
+          if (e.v) throw Error("attempted to call addInitializer after decoration was finished");
+        }(t), assertCallable(r, "An initializer"), e.push(r);
+      };
+    }
+    function memberDec(e, t, r, n, a, i, o, s) {
+      var c;
+      switch (a) {
+        case 1:
+          c = "accessor";
+          break;
+        case 2:
+          c = "method";
+          break;
+        case 3:
+          c = "getter";
+          break;
+        case 4:
+          c = "setter";
+          break;
+        default:
+          c = "field";
+      }
+      var l,
+        u,
+        f = {
+          kind: c,
+          name: o ? "#" + t : _toPropertyKey(t),
+          static: i,
+          private: o
+        },
+        p = {
+          v: !1
+        };
+      0 !== a && (f.addInitializer = createAddInitializerMethod(n, p)), 0 === a ? o ? (l = r.get, u = r.set) : (l = function () {
+        return this[t];
+      }, u = function (e) {
+        this[t] = e;
+      }) : 2 === a ? l = function () {
+        return r.value;
+      } : (1 !== a && 3 !== a || (l = function () {
+        return r.get.call(this);
+      }), 1 !== a && 4 !== a || (u = function (e) {
+        r.set.call(this, e);
+      })), f.access = l && u ? {
+        get: l,
+        set: u
+      } : l ? {
+        get: l
+      } : {
+        set: u
+      };
+      try {
+        return e(s, f);
+      } finally {
+        p.v = !0;
+      }
+    }
+    function assertCallable(e, t) {
+      if ("function" != typeof e) throw new TypeError(t + " must be a function");
+    }
+    function assertValidReturnValue(e, t) {
+      var r = typeof t;
+      if (1 === e) {
+        if ("object" !== r || null === t) throw new TypeError("accessor decorators must return an object with get, set, or init properties or void 0");
+        void 0 !== t.get && assertCallable(t.get, "accessor.get"), void 0 !== t.set && assertCallable(t.set, "accessor.set"), void 0 !== t.init && assertCallable(t.init, "accessor.init");
+      } else if ("function" !== r) throw new TypeError((0 === e ? "field" : 10 === e ? "class" : "method") + " decorators must return a function or void 0");
+    }
+    function applyMemberDec(e, t, r, n, a, i, o, s) {
+      var c,
+        l,
+        u,
+        f,
+        p,
+        d,
+        h,
+        v = r[0];
+      if (o ? (0 === a || 1 === a ? (c = {
+        get: r[3],
+        set: r[4]
+      }, u = "get") : 3 === a ? (c = {
+        get: r[3]
+      }, u = "get") : 4 === a ? (c = {
+        set: r[3]
+      }, u = "set") : c = {
+        value: r[3]
+      }, 0 !== a && (1 === a && _setFunctionName(r[4], "#" + n, "set"), _setFunctionName(r[3], "#" + n, u))) : 0 !== a && (c = Object.getOwnPropertyDescriptor(t, n)), 1 === a ? f = {
+        get: c.get,
+        set: c.set
+      } : 2 === a ? f = c.value : 3 === a ? f = c.get : 4 === a && (f = c.set), "function" == typeof v) void 0 !== (p = memberDec(v, n, c, s, a, i, o, f)) && (assertValidReturnValue(a, p), 0 === a ? l = p : 1 === a ? (l = p.init, d = p.get || f.get, h = p.set || f.set, f = {
+        get: d,
+        set: h
+      }) : f = p);else for (var g = v.length - 1; g >= 0; g--) {
+        var y;
+        void 0 !== (p = memberDec(v[g], n, c, s, a, i, o, f)) && (assertValidReturnValue(a, p), 0 === a ? y = p : 1 === a ? (y = p.init, d = p.get || f.get, h = p.set || f.set, f = {
+          get: d,
+          set: h
+        }) : f = p, void 0 !== y && (void 0 === l ? l = y : "function" == typeof l ? l = [l, y] : l.push(y)));
+      }
+      if (0 === a || 1 === a) {
+        if (void 0 === l) l = function (e, t) {
+          return t;
+        };else if ("function" != typeof l) {
+          var m = l;
+          l = function (e, t) {
+            for (var r = t, n = 0; n < m.length; n++) r = m[n].call(e, r);
+            return r;
+          };
+        } else {
+          var b = l;
+          l = function (e, t) {
+            return b.call(e, t);
+          };
+        }
+        e.push(l);
+      }
+      0 !== a && (1 === a ? (c.get = f.get, c.set = f.set) : 2 === a ? c.value = f : 3 === a ? c.get = f : 4 === a && (c.set = f), o ? 1 === a ? (e.push(function (e, t) {
+        return f.get.call(e, t);
+      }), e.push(function (e, t) {
+        return f.set.call(e, t);
+      })) : 2 === a ? e.push(f) : e.push(function (e, t) {
+        return f.call(e, t);
+      }) : Object.defineProperty(t, n, c));
+    }
+    function applyMemberDecs(e, t) {
+      for (var r, n, a = [], i = new Map(), o = new Map(), s = 0; s < t.length; s++) {
+        var c = t[s];
+        if (Array.isArray(c)) {
+          var l,
+            u,
+            f = c[1],
+            p = c[2],
+            d = c.length > 3,
+            h = f >= 5;
+          if (h ? (l = e, 0 != (f -= 5) && (u = n = n || [])) : (l = e.prototype, 0 !== f && (u = r = r || [])), 0 !== f && !d) {
+            var v = h ? o : i,
+              g = v.get(p) || 0;
+            if (!0 === g || 3 === g && 4 !== f || 4 === g && 3 !== f) throw Error("Attempted to decorate a public method/accessor that has the same name as a previously decorated public method/accessor. This is not currently supported by the decorators plugin. Property name was: " + p);
+            !g && f > 2 ? v.set(p, f) : v.set(p, !0);
+          }
+          applyMemberDec(a, l, c, p, f, h, d, u);
+        }
+      }
+      return pushInitializers(a, r), pushInitializers(a, n), a;
+    }
+    function pushInitializers(e, t) {
+      t && e.push(function (e) {
+        for (var r = 0; r < t.length; r++) t[r].call(e);
+        return e;
+      });
+    }
+    return function (e, t, r) {
+      return {
+        e: applyMemberDecs(e, t),
+        get c() {
+          return function (e, t) {
+            if (t.length > 0) {
+              for (var r = [], n = e, a = e.name, i = t.length - 1; i >= 0; i--) {
+                var o = {
+                  v: !1
+                };
+                try {
+                  var s = t[i](n, {
+                    kind: "class",
+                    name: a,
+                    addInitializer: createAddInitializerMethod(r, o)
+                  });
+                } finally {
+                  o.v = !0;
+                }
+                void 0 !== s && (assertValidReturnValue(10, s), n = s);
+              }
+              return [n, function () {
+                for (var e = 0; e < r.length; e++) r[e].call(n);
+              }];
+            }
+          }(e, r);
+        }
+      };
+    };
+  }
+  function _applyDecs2203R(e, t, r) {
+    return (_applyDecs2203R = applyDecs2203RFactory())(e, t, r);
+  }
+  function applyDecs2301Factory() {
+    function createAddInitializerMethod(e, t) {
+      return function (r) {
+        !function (e) {
+          if (e.v) throw Error("attempted to call addInitializer after decoration was finished");
+        }(t), assertCallable(r, "An initializer"), e.push(r);
+      };
+    }
+    function assertInstanceIfPrivate(e, t) {
+      if (!e(t)) throw new TypeError("Attempted to access private element on non-instance");
+    }
+    function memberDec(e, t, r, n, a, i, s, o, c) {
+      var u;
+      switch (a) {
+        case 1:
+          u = "accessor";
+          break;
+        case 2:
+          u = "method";
+          break;
+        case 3:
+          u = "getter";
+          break;
+        case 4:
+          u = "setter";
+          break;
+        default:
+          u = "field";
+      }
+      var l,
+        f,
+        p = {
+          kind: u,
+          name: s ? "#" + t : _toPropertyKey(t),
+          static: i,
+          private: s
+        },
+        d = {
+          v: !1
+        };
+      if (0 !== a && (p.addInitializer = createAddInitializerMethod(n, d)), s || 0 !== a && 2 !== a) {
+        if (2 === a) l = function (e) {
+          return assertInstanceIfPrivate(c, e), r.value;
+        };else {
+          var h = 0 === a || 1 === a;
+          (h || 3 === a) && (l = s ? function (e) {
+            return assertInstanceIfPrivate(c, e), r.get.call(e);
+          } : function (e) {
+            return r.get.call(e);
+          }), (h || 4 === a) && (f = s ? function (e, t) {
+            assertInstanceIfPrivate(c, e), r.set.call(e, t);
+          } : function (e, t) {
+            r.set.call(e, t);
+          });
+        }
+      } else l = function (e) {
+        return e[t];
+      }, 0 === a && (f = function (e, r) {
+        e[t] = r;
+      });
+      var v = s ? c.bind() : function (e) {
+        return t in e;
+      };
+      p.access = l && f ? {
+        get: l,
+        set: f,
+        has: v
+      } : l ? {
+        get: l,
+        has: v
+      } : {
+        set: f,
+        has: v
+      };
+      try {
+        return e(o, p);
+      } finally {
+        d.v = !0;
+      }
+    }
+    function assertCallable(e, t) {
+      if ("function" != typeof e) throw new TypeError(t + " must be a function");
+    }
+    function assertValidReturnValue(e, t) {
+      var r = typeof t;
+      if (1 === e) {
+        if ("object" !== r || null === t) throw new TypeError("accessor decorators must return an object with get, set, or init properties or void 0");
+        void 0 !== t.get && assertCallable(t.get, "accessor.get"), void 0 !== t.set && assertCallable(t.set, "accessor.set"), void 0 !== t.init && assertCallable(t.init, "accessor.init");
+      } else if ("function" !== r) throw new TypeError((0 === e ? "field" : 10 === e ? "class" : "method") + " decorators must return a function or void 0");
+    }
+    function curryThis2(e) {
+      return function (t) {
+        e(this, t);
+      };
+    }
+    function applyMemberDec(e, t, r, n, a, i, s, o, c) {
+      var u,
+        l,
+        f,
+        p,
+        d,
+        h,
+        v,
+        y,
+        g = r[0];
+      if (s ? (0 === a || 1 === a ? (u = {
+        get: (d = r[3], function () {
+          return d(this);
+        }),
+        set: curryThis2(r[4])
+      }, f = "get") : 3 === a ? (u = {
+        get: r[3]
+      }, f = "get") : 4 === a ? (u = {
+        set: r[3]
+      }, f = "set") : u = {
+        value: r[3]
+      }, 0 !== a && (1 === a && _setFunctionName(u.set, "#" + n, "set"), _setFunctionName(u[f || "value"], "#" + n, f))) : 0 !== a && (u = Object.getOwnPropertyDescriptor(t, n)), 1 === a ? p = {
+        get: u.get,
+        set: u.set
+      } : 2 === a ? p = u.value : 3 === a ? p = u.get : 4 === a && (p = u.set), "function" == typeof g) void 0 !== (h = memberDec(g, n, u, o, a, i, s, p, c)) && (assertValidReturnValue(a, h), 0 === a ? l = h : 1 === a ? (l = h.init, v = h.get || p.get, y = h.set || p.set, p = {
+        get: v,
+        set: y
+      }) : p = h);else for (var m = g.length - 1; m >= 0; m--) {
+        var b;
+        void 0 !== (h = memberDec(g[m], n, u, o, a, i, s, p, c)) && (assertValidReturnValue(a, h), 0 === a ? b = h : 1 === a ? (b = h.init, v = h.get || p.get, y = h.set || p.set, p = {
+          get: v,
+          set: y
+        }) : p = h, void 0 !== b && (void 0 === l ? l = b : "function" == typeof l ? l = [l, b] : l.push(b)));
+      }
+      if (0 === a || 1 === a) {
+        if (void 0 === l) l = function (e, t) {
+          return t;
+        };else if ("function" != typeof l) {
+          var I = l;
+          l = function (e, t) {
+            for (var r = t, n = 0; n < I.length; n++) r = I[n].call(e, r);
+            return r;
+          };
+        } else {
+          var w = l;
+          l = function (e, t) {
+            return w.call(e, t);
+          };
+        }
+        e.push(l);
+      }
+      0 !== a && (1 === a ? (u.get = p.get, u.set = p.set) : 2 === a ? u.value = p : 3 === a ? u.get = p : 4 === a && (u.set = p), s ? 1 === a ? (e.push(function (e, t) {
+        return p.get.call(e, t);
+      }), e.push(function (e, t) {
+        return p.set.call(e, t);
+      })) : 2 === a ? e.push(p) : e.push(function (e, t) {
+        return p.call(e, t);
+      }) : Object.defineProperty(t, n, u));
+    }
+    function applyMemberDecs(e, t, r) {
+      for (var n, a, i, s = [], o = new Map(), c = new Map(), u = 0; u < t.length; u++) {
+        var l = t[u];
+        if (Array.isArray(l)) {
+          var f,
+            p,
+            d = l[1],
+            h = l[2],
+            v = l.length > 3,
+            y = d >= 5,
+            g = r;
+          if (y ? (f = e, 0 != (d -= 5) && (p = a = a || []), v && !i && (i = function (t) {
+            return _checkInRHS(t) === e;
+          }), g = i) : (f = e.prototype, 0 !== d && (p = n = n || [])), 0 !== d && !v) {
+            var m = y ? c : o,
+              b = m.get(h) || 0;
+            if (!0 === b || 3 === b && 4 !== d || 4 === b && 3 !== d) throw Error("Attempted to decorate a public method/accessor that has the same name as a previously decorated public method/accessor. This is not currently supported by the decorators plugin. Property name was: " + h);
+            !b && d > 2 ? m.set(h, d) : m.set(h, !0);
+          }
+          applyMemberDec(s, f, l, h, d, y, v, p, g);
+        }
+      }
+      return pushInitializers(s, n), pushInitializers(s, a), s;
+    }
+    function pushInitializers(e, t) {
+      t && e.push(function (e) {
+        for (var r = 0; r < t.length; r++) t[r].call(e);
+        return e;
+      });
+    }
+    return function (e, t, r, n) {
+      return {
+        e: applyMemberDecs(e, t, n),
+        get c() {
+          return function (e, t) {
+            if (t.length > 0) {
+              for (var r = [], n = e, a = e.name, i = t.length - 1; i >= 0; i--) {
+                var s = {
+                  v: !1
+                };
+                try {
+                  var o = t[i](n, {
+                    kind: "class",
+                    name: a,
+                    addInitializer: createAddInitializerMethod(r, s)
+                  });
+                } finally {
+                  s.v = !0;
+                }
+                void 0 !== o && (assertValidReturnValue(10, o), n = o);
+              }
+              return [n, function () {
+                for (var e = 0; e < r.length; e++) r[e].call(n);
+              }];
+            }
+          }(e, r);
+        }
+      };
+    };
+  }
+  function _applyDecs2301(e, t, r, n) {
+    return (_applyDecs2301 = applyDecs2301Factory())(e, t, r, n);
+  }
+  function _applyDecs2305(e, t, r, n, o, a) {
+    function i(e, t, r) {
+      return function (n, o) {
+        return r && r(n), e[t].call(n, o);
+      };
+    }
+    function c(e, t) {
+      for (var r = 0; r < e.length; r++) e[r].call(t);
+      return t;
+    }
+    function s(e, t, r, n) {
+      if ("function" != typeof e && (n || void 0 !== e)) throw new TypeError(t + " must " + (r || "be") + " a function" + (n ? "" : " or undefined"));
+      return e;
+    }
+    function applyDec(e, t, r, n, o, a, c, u, l, f, p, d, h) {
+      function m(e) {
+        if (!h(e)) throw new TypeError("Attempted to access private element on non-instance");
+      }
+      var y,
+        v = t[0],
+        g = t[3],
+        b = !u;
+      if (!b) {
+        r || Array.isArray(v) || (v = [v]);
+        var w = {},
+          S = [],
+          A = 3 === o ? "get" : 4 === o || d ? "set" : "value";
+        f ? (p || d ? w = {
+          get: _setFunctionName(function () {
+            return g(this);
+          }, n, "get"),
+          set: function (e) {
+            t[4](this, e);
+          }
+        } : w[A] = g, p || _setFunctionName(w[A], n, 2 === o ? "" : A)) : p || (w = Object.getOwnPropertyDescriptor(e, n));
+      }
+      for (var P = e, j = v.length - 1; j >= 0; j -= r ? 2 : 1) {
+        var D = v[j],
+          E = r ? v[j - 1] : void 0,
+          I = {},
+          O = {
+            kind: ["field", "accessor", "method", "getter", "setter", "class"][o],
+            name: n,
+            metadata: a,
+            addInitializer: function (e, t) {
+              if (e.v) throw Error("attempted to call addInitializer after decoration was finished");
+              s(t, "An initializer", "be", !0), c.push(t);
+            }.bind(null, I)
+          };
+        try {
+          if (b) (y = s(D.call(E, P, O), "class decorators", "return")) && (P = y);else {
+            var k, F;
+            O.static = l, O.private = f, f ? 2 === o ? k = function (e) {
+              return m(e), w.value;
+            } : (o < 4 && (k = i(w, "get", m)), 3 !== o && (F = i(w, "set", m))) : (k = function (e) {
+              return e[n];
+            }, (o < 2 || 4 === o) && (F = function (e, t) {
+              e[n] = t;
+            }));
+            var N = O.access = {
+              has: f ? h.bind() : function (e) {
+                return n in e;
+              }
+            };
+            if (k && (N.get = k), F && (N.set = F), P = D.call(E, d ? {
+              get: w.get,
+              set: w.set
+            } : w[A], O), d) {
+              if ("object" == typeof P && P) (y = s(P.get, "accessor.get")) && (w.get = y), (y = s(P.set, "accessor.set")) && (w.set = y), (y = s(P.init, "accessor.init")) && S.push(y);else if (void 0 !== P) throw new TypeError("accessor decorators must return an object with get, set, or init properties or void 0");
+            } else s(P, (p ? "field" : "method") + " decorators", "return") && (p ? S.push(P) : w[A] = P);
+          }
+        } finally {
+          I.v = !0;
+        }
+      }
+      return (p || d) && u.push(function (e, t) {
+        for (var r = S.length - 1; r >= 0; r--) t = S[r].call(e, t);
+        return t;
+      }), p || b || (f ? d ? u.push(i(w, "get"), i(w, "set")) : u.push(2 === o ? w[A] : i.call.bind(w[A])) : Object.defineProperty(e, n, w)), P;
+    }
+    function u(e, t) {
+      return Object.defineProperty(e, Symbol.metadata || Symbol.for("Symbol.metadata"), {
+        configurable: !0,
+        enumerable: !0,
+        value: t
+      });
+    }
+    if (arguments.length >= 6) var l = a[Symbol.metadata || Symbol.for("Symbol.metadata")];
+    var f = Object.create(null == l ? null : l),
+      p = function (e, t, r, n) {
+        var o,
+          a,
+          i = [],
+          s = function (t) {
+            return _checkInRHS(t) === e;
+          },
+          u = new Map();
+        function l(e) {
+          e && i.push(c.bind(null, e));
+        }
+        for (var f = 0; f < t.length; f++) {
+          var p = t[f];
+          if (Array.isArray(p)) {
+            var d = p[1],
+              h = p[2],
+              m = p.length > 3,
+              y = 16 & d,
+              v = !!(8 & d),
+              g = 0 == (d &= 7),
+              b = h + "/" + v;
+            if (!g && !m) {
+              var w = u.get(b);
+              if (!0 === w || 3 === w && 4 !== d || 4 === w && 3 !== d) throw Error("Attempted to decorate a public method/accessor that has the same name as a previously decorated public method/accessor. This is not currently supported by the decorators plugin. Property name was: " + h);
+              u.set(b, !(d > 2) || d);
+            }
+            applyDec(v ? e : e.prototype, p, y, m ? "#" + h : _toPropertyKey(h), d, n, v ? a = a || [] : o = o || [], i, v, m, g, 1 === d, v && m ? s : r);
+          }
+        }
+        return l(o), l(a), i;
+      }(e, t, o, f);
+    return r.length || u(e, f), {
+      e: p,
+      get c() {
+        var t = [];
+        return r.length && [u(applyDec(e, [r], n, e.name, 5, f, t), f), c.bind(null, t, e)];
+      }
+    };
+  }
+  function _classApplyDescriptorDestructureSet(e, t) {
+    if (t.set) return "__destrObj" in t || (t.__destrObj = {
+      set value(r) {
+        t.set.call(e, r);
+      }
+    }), t.__destrObj;
+    if (!t.writable) throw new TypeError("attempted to set read only private field");
+    return t;
+  }
+  function _classApplyDescriptorGet(e, t) {
+    return t.get ? t.get.call(e) : t.value;
+  }
+  function _classApplyDescriptorSet(e, t, l) {
+    if (t.set) t.set.call(e, l);else {
+      if (!t.writable) throw new TypeError("attempted to set read only private field");
+      t.value = l;
+    }
+  }
+  function _classCheckPrivateStaticAccess(s, a, r) {
+    return _assertClassBrand(a, s, r);
+  }
+  function _classCheckPrivateStaticFieldDescriptor(t, e) {
+    if (void 0 === t) throw new TypeError("attempted to " + e + " private static field before its declaration");
+  }
+  function _classExtractFieldDescriptor(e, t) {
+    return _classPrivateFieldGet2(t, e);
+  }
+  function _classPrivateFieldDestructureSet(e, t) {
+    var r = _classPrivateFieldGet2(t, e);
+    return _classApplyDescriptorDestructureSet(e, r);
+  }
+  function _classPrivateFieldGet(e, t) {
+    var r = _classPrivateFieldGet2(t, e);
+    return _classApplyDescriptorGet(e, r);
+  }
+  function _classPrivateFieldSet(e, t, r) {
+    var s = _classPrivateFieldGet2(t, e);
+    return _classApplyDescriptorSet(e, s, r), r;
+  }
+  function _classPrivateMethodGet(s, a, r) {
+    return _assertClassBrand(a, s), r;
+  }
+  function _classPrivateMethodSet() {
+    throw new TypeError("attempted to reassign private method");
+  }
+  function _classStaticPrivateFieldDestructureSet(t, r, s) {
+    return _assertClassBrand(r, t), _classCheckPrivateStaticFieldDescriptor(s, "set"), _classApplyDescriptorDestructureSet(t, s);
+  }
+  function _classStaticPrivateFieldSpecGet(t, s, r) {
+    return _assertClassBrand(s, t), _classCheckPrivateStaticFieldDescriptor(r, "get"), _classApplyDescriptorGet(t, r);
+  }
+  function _classStaticPrivateFieldSpecSet(s, t, r, e) {
+    return _assertClassBrand(t, s), _classCheckPrivateStaticFieldDescriptor(r, "set"), _classApplyDescriptorSet(s, r, e), e;
+  }
+  function _classStaticPrivateMethodSet() {
+    throw new TypeError("attempted to set read only static private field");
+  }
+  function _defineEnumerableProperties(e, r) {
+    for (var t in r) {
+      var n = r[t];
+      n.configurable = n.enumerable = !0, "value" in n && (n.writable = !0), Object.defineProperty(e, t, n);
+    }
+    if (Object.getOwnPropertySymbols) for (var a = Object.getOwnPropertySymbols(r), b = 0; b < a.length; b++) {
+      var i = a[b];
+      (n = r[i]).configurable = n.enumerable = !0, "value" in n && (n.writable = !0), Object.defineProperty(e, i, n);
+    }
+    return e;
+  }
+  function dispose_SuppressedError(r, e) {
+    return "undefined" != typeof SuppressedError ? dispose_SuppressedError = SuppressedError : (dispose_SuppressedError = function (r, e) {
+      this.suppressed = e, this.error = r, this.stack = Error().stack;
+    }, dispose_SuppressedError.prototype = Object.create(Error.prototype, {
+      constructor: {
+        value: dispose_SuppressedError,
+        writable: !0,
+        configurable: !0
+      }
+    })), new dispose_SuppressedError(r, e);
+  }
+  function _dispose(r, e, s) {
+    function next() {
+      for (; r.length > 0;) try {
+        var o = r.pop(),
+          p = o.d.call(o.v);
+        if (o.a) return Promise.resolve(p).then(next, err);
+      } catch (r) {
+        return err(r);
+      }
+      if (s) throw e;
+    }
+    function err(r) {
+      return e = s ? new dispose_SuppressedError(e, r) : r, s = !0, next();
+    }
+    return next();
+  }
+  function _objectSpread(e) {
+    for (var r = 1; r < arguments.length; r++) {
+      var t = null != arguments[r] ? Object(arguments[r]) : {},
+        o = Object.keys(t);
+      "function" == typeof Object.getOwnPropertySymbols && o.push.apply(o, Object.getOwnPropertySymbols(t).filter(function (e) {
+        return Object.getOwnPropertyDescriptor(t, e).enumerable;
+      })), o.forEach(function (r) {
+        _defineProperty(e, r, t[r]);
+      });
+    }
+    return e;
+  }
+  function _regeneratorRuntime() {
+    "use strict";
+
+    var r = _regenerator(),
+      e = r.m(_regeneratorRuntime),
+      t = (Object.getPrototypeOf ? Object.getPrototypeOf(e) : e.__proto__).constructor;
+    function n(r) {
+      var e = "function" == typeof r && r.constructor;
+      return !!e && (e === t || "GeneratorFunction" === (e.displayName || e.name));
+    }
+    var o = {
+      throw: 1,
+      return: 2,
+      break: 3,
+      continue: 3
+    };
+    function a(r) {
+      var e, t;
+      return function (n) {
+        e || (e = {
+          stop: function () {
+            return t(n.a, 2);
+          },
+          catch: function () {
+            return n.v;
+          },
+          abrupt: function (r, e) {
+            return t(n.a, o[r], e);
+          },
+          delegateYield: function (r, o, a) {
+            return e.resultName = o, t(n.d, _regeneratorValues(r), a);
+          },
+          finish: function (r) {
+            return t(n.f, r);
+          }
+        }, t = function (r, t, o) {
+          n.p = e.prev, n.n = e.next;
+          try {
+            return r(t, o);
+          } finally {
+            e.next = n.n;
+          }
+        }), e.resultName && (e[e.resultName] = n.v, e.resultName = void 0), e.sent = n.v, e.next = n.n;
+        try {
+          return r.call(this, e);
+        } finally {
+          n.p = e.prev, n.n = e.next;
+        }
+      };
+    }
+    return (_regeneratorRuntime = function () {
+      return {
+        wrap: function (e, t, n, o) {
+          return r.w(a(e), t, n, o && o.reverse());
+        },
+        isGeneratorFunction: n,
+        mark: r.m,
+        awrap: function (r, e) {
+          return new _OverloadYield(r, e);
+        },
+        AsyncIterator: _regeneratorAsyncIterator,
+        async: function (r, e, t, o, u) {
+          return (n(e) ? _regeneratorAsyncGen : _regeneratorAsync)(a(r), e, t, o, u);
+        },
+        keys: _regeneratorKeys,
+        values: _regeneratorValues
+      };
+    })();
+  }
+  function _using(o, n, e) {
+    if (null == n) return n;
+    if (Object(n) !== n) throw new TypeError("using declarations can only be used with objects, functions, null, or undefined.");
+    if (e) var r = n[Symbol.asyncDispose || Symbol.for("Symbol.asyncDispose")];
+    if (null == r && (r = n[Symbol.dispose || Symbol.for("Symbol.dispose")]), "function" != typeof r) throw new TypeError("Property [Symbol.dispose] is not a function.");
+    return o.push({
+      v: n,
+      d: r,
+      a: e
+    }), n;
+  }
+
+  class Piece extends TrixObject {
+    static registerType(type, constructor) {
+      constructor.type = type;
+      this.types[type] = constructor;
+    }
+    static fromJSON(pieceJSON) {
+      const constructor = this.types[pieceJSON.type];
+      if (constructor) {
+        return constructor.fromJSON(pieceJSON);
+      }
+    }
+    constructor(value) {
+      let attributes = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+      super(...arguments);
+      this.attributes = Hash.box(attributes);
+    }
+    copyWithAttributes(attributes) {
+      return new this.constructor(this.getValue(), attributes);
+    }
+    copyWithAdditionalAttributes(attributes) {
+      return this.copyWithAttributes(this.attributes.merge(attributes));
+    }
+    copyWithoutAttribute(attribute) {
+      return this.copyWithAttributes(this.attributes.remove(attribute));
+    }
+    copy() {
+      return this.copyWithAttributes(this.attributes);
+    }
+    getAttribute(attribute) {
+      return this.attributes.get(attribute);
+    }
+    getAttributesHash() {
+      return this.attributes;
+    }
+    getAttributes() {
+      return this.attributes.toObject();
+    }
+    hasAttribute(attribute) {
+      return this.attributes.has(attribute);
+    }
+    hasSameStringValueAsPiece(piece) {
+      return piece && this.toString() === piece.toString();
+    }
+    hasSameAttributesAsPiece(piece) {
+      return piece && (this.attributes === piece.attributes || this.attributes.isEqualTo(piece.attributes));
+    }
+    isBlockBreak() {
+      return false;
+    }
+    isEqualTo(piece) {
+      return super.isEqualTo(...arguments) || this.hasSameConstructorAs(piece) && this.hasSameStringValueAsPiece(piece) && this.hasSameAttributesAsPiece(piece);
+    }
+    isEmpty() {
+      return this.length === 0;
+    }
+    isSerializable() {
+      return true;
+    }
+    toJSON() {
+      return {
+        type: this.constructor.type,
+        attributes: this.getAttributes()
+      };
+    }
+    contentsForInspection() {
+      return {
+        type: this.constructor.type,
+        attributes: this.attributes.inspect()
+      };
+    }
+
+    // Grouping
+
+    canBeGrouped() {
+      return this.hasAttribute("href");
+    }
+    canBeGroupedWith(piece) {
+      return this.getAttribute("href") === piece.getAttribute("href");
+    }
+
+    // Splittable
+
+    getLength() {
+      return this.length;
+    }
+    canBeConsolidatedWith(piece) {
+      return false;
+    }
+  }
+  _defineProperty(Piece, "types", {});
+
+  class ImagePreloadOperation extends Operation {
+    constructor(url) {
+      super(...arguments);
+      this.url = url;
+    }
+    perform(callback) {
+      const image = new Image();
+      image.onload = () => {
+        image.width = this.width = image.naturalWidth;
+        image.height = this.height = image.naturalHeight;
+        return callback(true, image);
+      };
+      image.onerror = () => callback(false);
+      image.src = this.url;
+    }
+  }
+
+  class Attachment extends TrixObject {
+    static attachmentForFile(file) {
+      const attributes = this.attributesForFile(file);
+      const attachment = new this(attributes);
+      attachment.setFile(file);
+      return attachment;
+    }
+    static attributesForFile(file) {
+      return new Hash({
+        filename: file.name,
+        filesize: file.size,
+        contentType: file.type
+      });
+    }
+    static fromJSON(attachmentJSON) {
+      return new this(attachmentJSON);
+    }
+    constructor() {
+      let attributes = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
+      super(attributes);
+      this.releaseFile = this.releaseFile.bind(this);
+      this.attributes = Hash.box(attributes);
+      this.didChangeAttributes();
+    }
+    setAttribute(attribute, value) {
+      this.setAttributes({
+        [attribute]: value
+      });
+    }
+    getAttribute(attribute) {
+      return this.attributes.get(attribute);
+    }
+    hasAttribute(attribute) {
+      return this.attributes.has(attribute);
+    }
+    getAttributes() {
+      return this.attributes.toObject();
+    }
+    setAttributes() {
+      let attributes = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
+      const newAttributes = this.attributes.merge(attributes);
+      if (!this.attributes.isEqualTo(newAttributes)) {
+        var _this$previewDelegate, _this$previewDelegate2, _this$delegate, _this$delegate$attach;
+        this.attributes = newAttributes;
+        this.didChangeAttributes();
+        (_this$previewDelegate = this.previewDelegate) === null || _this$previewDelegate === void 0 || (_this$previewDelegate2 = _this$previewDelegate.attachmentDidChangeAttributes) === null || _this$previewDelegate2 === void 0 || _this$previewDelegate2.call(_this$previewDelegate, this);
+        return (_this$delegate = this.delegate) === null || _this$delegate === void 0 || (_this$delegate$attach = _this$delegate.attachmentDidChangeAttributes) === null || _this$delegate$attach === void 0 ? void 0 : _this$delegate$attach.call(_this$delegate, this);
+      }
+    }
+    didChangeAttributes() {
+      if (this.isPreviewable()) {
+        return this.preloadURL();
+      }
+    }
+    isPending() {
+      return this.file != null && !(this.getURL() || this.getHref());
+    }
+    isPreviewable() {
+      if (this.attributes.has("previewable")) {
+        return this.attributes.get("previewable");
+      } else {
+        return Attachment.previewablePattern.test(this.getContentType());
+      }
+    }
+    getType() {
+      if (this.hasContent()) {
+        return "content";
+      } else if (this.isPreviewable()) {
+        return "preview";
+      } else {
+        return "file";
+      }
+    }
+    getURL() {
+      return this.attributes.get("url");
+    }
+    getHref() {
+      return this.attributes.get("href");
+    }
+    getFilename() {
+      return this.attributes.get("filename") || "";
+    }
+    getFilesize() {
+      return this.attributes.get("filesize");
+    }
+    getFormattedFilesize() {
+      const filesize = this.attributes.get("filesize");
+      if (typeof filesize === "number") {
+        return file_size_formatting.formatter(filesize);
+      } else {
+        return "";
+      }
+    }
+    getExtension() {
+      var _this$getFilename$mat;
+      return (_this$getFilename$mat = this.getFilename().match(/\.(\w+)$/)) === null || _this$getFilename$mat === void 0 ? void 0 : _this$getFilename$mat[1].toLowerCase();
+    }
+    getContentType() {
+      return this.attributes.get("contentType");
+    }
+    hasContent() {
+      return this.attributes.has("content");
+    }
+    getContent() {
+      return this.attributes.get("content");
+    }
+    getWidth() {
+      return this.attributes.get("width");
+    }
+    getHeight() {
+      return this.attributes.get("height");
+    }
+    getFile() {
+      return this.file;
+    }
+    setFile(file) {
+      this.file = file;
+      if (this.isPreviewable()) {
+        return this.preloadFile();
+      }
+    }
+    releaseFile() {
+      this.releasePreloadedFile();
+      this.file = null;
+    }
+    getUploadProgress() {
+      return this.uploadProgress != null ? this.uploadProgress : 0;
+    }
+    setUploadProgress(value) {
+      if (this.uploadProgress !== value) {
+        var _this$uploadProgressD, _this$uploadProgressD2;
+        this.uploadProgress = value;
+        return (_this$uploadProgressD = this.uploadProgressDelegate) === null || _this$uploadProgressD === void 0 || (_this$uploadProgressD2 = _this$uploadProgressD.attachmentDidChangeUploadProgress) === null || _this$uploadProgressD2 === void 0 ? void 0 : _this$uploadProgressD2.call(_this$uploadProgressD, this);
+      }
+    }
+    toJSON() {
+      return this.getAttributes();
+    }
+    getCacheKey() {
+      return [super.getCacheKey(...arguments), this.attributes.getCacheKey(), this.getPreviewURL()].join("/");
+    }
+
+    // Previewable
+
+    getPreviewURL() {
+      return this.previewURL || this.preloadingURL;
+    }
+    setPreviewURL(url) {
+      if (url !== this.getPreviewURL()) {
+        var _this$previewDelegate3, _this$previewDelegate4, _this$delegate2, _this$delegate2$attac;
+        this.previewURL = url;
+        (_this$previewDelegate3 = this.previewDelegate) === null || _this$previewDelegate3 === void 0 || (_this$previewDelegate4 = _this$previewDelegate3.attachmentDidChangeAttributes) === null || _this$previewDelegate4 === void 0 || _this$previewDelegate4.call(_this$previewDelegate3, this);
+        return (_this$delegate2 = this.delegate) === null || _this$delegate2 === void 0 || (_this$delegate2$attac = _this$delegate2.attachmentDidChangePreviewURL) === null || _this$delegate2$attac === void 0 ? void 0 : _this$delegate2$attac.call(_this$delegate2, this);
+      }
+    }
+    preloadURL() {
+      return this.preload(this.getURL(), this.releaseFile);
+    }
+    preloadFile() {
+      if (this.file) {
+        this.fileObjectURL = URL.createObjectURL(this.file);
+        return this.preload(this.fileObjectURL);
+      }
+    }
+    releasePreloadedFile() {
+      if (this.fileObjectURL) {
+        URL.revokeObjectURL(this.fileObjectURL);
+        this.fileObjectURL = null;
+      }
+    }
+    preload(url, callback) {
+      if (url && url !== this.getPreviewURL()) {
+        this.preloadingURL = url;
+        const operation = new ImagePreloadOperation(url);
+        return operation.then(_ref => {
+          let {
+            width,
+            height
+          } = _ref;
+          if (!this.getWidth() || !this.getHeight()) {
+            this.setAttributes({
+              width,
+              height
+            });
+          }
+          this.preloadingURL = null;
+          this.setPreviewURL(url);
+          return callback === null || callback === void 0 ? void 0 : callback();
+        }).catch(() => {
+          this.preloadingURL = null;
+          return callback === null || callback === void 0 ? void 0 : callback();
+        });
+      }
+    }
+  }
+  _defineProperty(Attachment, "previewablePattern", /^image(\/(gif|png|webp|jpe?g)|$)/);
+
+  class AttachmentPiece extends Piece {
+    static fromJSON(pieceJSON) {
+      return new this(Attachment.fromJSON(pieceJSON.attachment), pieceJSON.attributes);
+    }
+    constructor(attachment) {
+      super(...arguments);
+      this.attachment = attachment;
+      this.length = 1;
+      this.ensureAttachmentExclusivelyHasAttribute("href");
+      if (!this.attachment.hasContent()) {
+        this.removeProhibitedAttributes();
+      }
+    }
+    ensureAttachmentExclusivelyHasAttribute(attribute) {
+      if (this.hasAttribute(attribute)) {
+        if (!this.attachment.hasAttribute(attribute)) {
+          this.attachment.setAttributes(this.attributes.slice([attribute]));
+        }
+        this.attributes = this.attributes.remove(attribute);
+      }
+    }
+    removeProhibitedAttributes() {
+      const attributes = this.attributes.slice(AttachmentPiece.permittedAttributes);
+      if (!attributes.isEqualTo(this.attributes)) {
+        this.attributes = attributes;
+      }
+    }
+    getValue() {
+      return this.attachment;
+    }
+    isSerializable() {
+      return !this.attachment.isPending();
+    }
+    getCaption() {
+      return this.attributes.get("caption") || "";
+    }
+    isEqualTo(piece) {
+      var _piece$attachment;
+      return super.isEqualTo(piece) && this.attachment.id === (piece === null || piece === void 0 || (_piece$attachment = piece.attachment) === null || _piece$attachment === void 0 ? void 0 : _piece$attachment.id);
+    }
+    toString() {
+      return OBJECT_REPLACEMENT_CHARACTER;
+    }
+    toJSON() {
+      const json = super.toJSON(...arguments);
+      json.attachment = this.attachment;
+      return json;
+    }
+    getCacheKey() {
+      return [super.getCacheKey(...arguments), this.attachment.getCacheKey()].join("/");
+    }
+    toConsole() {
+      return JSON.stringify(this.toString());
+    }
+  }
+  _defineProperty(AttachmentPiece, "permittedAttributes", ["caption", "presentation"]);
+  Piece.registerType("attachment", AttachmentPiece);
+
+  class StringPiece extends Piece {
+    static fromJSON(pieceJSON) {
+      const attributes = {
+        ...pieceJSON.attributes
+      };
+      if (attributes.href && !purify_default.isValidAttribute("a", "href", attributes.href)) {
+        delete attributes.href;
+      }
+      return new this(pieceJSON.string, attributes);
+    }
+    constructor(string) {
+      super(...arguments);
+      this.string = normalizeNewlines(string);
+      this.length = this.string.length;
+    }
+    getValue() {
+      return this.string;
+    }
+    toString() {
+      return this.string.toString();
+    }
+    isBlockBreak() {
+      return this.toString() === "\n" && this.getAttribute("blockBreak") === true;
+    }
+    toJSON() {
+      const result = super.toJSON(...arguments);
+      result.string = this.string;
+      return result;
+    }
+
+    // Splittable
+
+    canBeConsolidatedWith(piece) {
+      return piece && this.hasSameConstructorAs(piece) && this.hasSameAttributesAsPiece(piece);
+    }
+    consolidateWith(piece) {
+      return new this.constructor(this.toString() + piece.toString(), this.attributes);
+    }
+    splitAtOffset(offset) {
+      let left, right;
+      if (offset === 0) {
+        left = null;
+        right = this;
+      } else if (offset === this.length) {
+        left = this;
+        right = null;
+      } else {
+        left = new this.constructor(this.string.slice(0, offset), this.attributes);
+        right = new this.constructor(this.string.slice(offset), this.attributes);
+      }
+      return [left, right];
+    }
+    toConsole() {
+      let {
+        string
+      } = this;
+      if (string.length > 15) {
+        string = string.slice(0, 14) + "…";
+      }
+      return JSON.stringify(string.toString());
+    }
+  }
+  Piece.registerType("string", StringPiece);
+
+  /* eslint-disable
+      prefer-const,
+  */
+  class SplittableList extends TrixObject {
+    static box(objects) {
+      if (objects instanceof this) {
+        return objects;
+      } else {
+        return new this(objects);
+      }
+    }
+    constructor() {
+      let objects = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : [];
+      super(...arguments);
+      this.objects = objects.slice(0);
+      this.length = this.objects.length;
+    }
+    indexOf(object) {
+      return this.objects.indexOf(object);
+    }
+    splice() {
+      for (var _len = arguments.length, args = new Array(_len), _key = 0; _key < _len; _key++) {
+        args[_key] = arguments[_key];
+      }
+      return new this.constructor(spliceArray(this.objects, ...args));
+    }
+    eachObject(callback) {
+      return this.objects.map((object, index) => callback(object, index));
+    }
+    insertObjectAtIndex(object, index) {
+      return this.splice(index, 0, object);
+    }
+    insertSplittableListAtIndex(splittableList, index) {
+      return this.splice(index, 0, ...splittableList.objects);
+    }
+    insertSplittableListAtPosition(splittableList, position) {
+      const [objects, index] = this.splitObjectAtPosition(position);
+      return new this.constructor(objects).insertSplittableListAtIndex(splittableList, index);
+    }
+    editObjectAtIndex(index, callback) {
+      return this.replaceObjectAtIndex(callback(this.objects[index]), index);
+    }
+    replaceObjectAtIndex(object, index) {
+      return this.splice(index, 1, object);
+    }
+    removeObjectAtIndex(index) {
+      return this.splice(index, 1);
+    }
+    getObjectAtIndex(index) {
+      return this.objects[index];
+    }
+    getSplittableListInRange(range) {
+      const [objects, leftIndex, rightIndex] = this.splitObjectsAtRange(range);
+      return new this.constructor(objects.slice(leftIndex, rightIndex + 1));
+    }
+    selectSplittableList(test) {
+      const objects = this.objects.filter(object => test(object));
+      return new this.constructor(objects);
+    }
+    removeObjectsInRange(range) {
+      const [objects, leftIndex, rightIndex] = this.splitObjectsAtRange(range);
+      return new this.constructor(objects).splice(leftIndex, rightIndex - leftIndex + 1);
+    }
+    transformObjectsInRange(range, transform) {
+      const [objects, leftIndex, rightIndex] = this.splitObjectsAtRange(range);
+      const transformedObjects = objects.map((object, index) => leftIndex <= index && index <= rightIndex ? transform(object) : object);
+      return new this.constructor(transformedObjects);
+    }
+    splitObjectsAtRange(range) {
+      let rightOuterIndex;
+      let [objects, leftInnerIndex, offset] = this.splitObjectAtPosition(startOfRange(range));
+      [objects, rightOuterIndex] = new this.constructor(objects).splitObjectAtPosition(endOfRange(range) + offset);
+      return [objects, leftInnerIndex, rightOuterIndex - 1];
+    }
+    getObjectAtPosition(position) {
+      const {
+        index
+      } = this.findIndexAndOffsetAtPosition(position);
+      return this.objects[index];
+    }
+    splitObjectAtPosition(position) {
+      let splitIndex, splitOffset;
+      const {
+        index,
+        offset
+      } = this.findIndexAndOffsetAtPosition(position);
+      const objects = this.objects.slice(0);
+      if (index != null) {
+        if (offset === 0) {
+          splitIndex = index;
+          splitOffset = 0;
+        } else {
+          const object = this.getObjectAtIndex(index);
+          const [leftObject, rightObject] = object.splitAtOffset(offset);
+          objects.splice(index, 1, leftObject, rightObject);
+          splitIndex = index + 1;
+          splitOffset = leftObject.getLength() - offset;
+        }
+      } else {
+        splitIndex = objects.length;
+        splitOffset = 0;
+      }
+      return [objects, splitIndex, splitOffset];
+    }
+    consolidate() {
+      const objects = [];
+      let pendingObject = this.objects[0];
+      this.objects.slice(1).forEach(object => {
+        var _pendingObject$canBeC, _pendingObject;
+        if ((_pendingObject$canBeC = (_pendingObject = pendingObject).canBeConsolidatedWith) !== null && _pendingObject$canBeC !== void 0 && _pendingObject$canBeC.call(_pendingObject, object)) {
+          pendingObject = pendingObject.consolidateWith(object);
+        } else {
+          objects.push(pendingObject);
+          pendingObject = object;
+        }
+      });
+      if (pendingObject) {
+        objects.push(pendingObject);
+      }
+      return new this.constructor(objects);
+    }
+    consolidateFromIndexToIndex(startIndex, endIndex) {
+      const objects = this.objects.slice(0);
+      const objectsInRange = objects.slice(startIndex, endIndex + 1);
+      const consolidatedInRange = new this.constructor(objectsInRange).consolidate().toArray();
+      return this.splice(startIndex, objectsInRange.length, ...consolidatedInRange);
+    }
+    findIndexAndOffsetAtPosition(position) {
+      let index;
+      let currentPosition = 0;
+      for (index = 0; index < this.objects.length; index++) {
+        const object = this.objects[index];
+        const nextPosition = currentPosition + object.getLength();
+        if (currentPosition <= position && position < nextPosition) {
+          return {
+            index,
+            offset: position - currentPosition
+          };
+        }
+        currentPosition = nextPosition;
+      }
+      return {
+        index: null,
+        offset: null
+      };
+    }
+    findPositionAtIndexAndOffset(index, offset) {
+      let position = 0;
+      for (let currentIndex = 0; currentIndex < this.objects.length; currentIndex++) {
+        const object = this.objects[currentIndex];
+        if (currentIndex < index) {
+          position += object.getLength();
+        } else if (currentIndex === index) {
+          position += offset;
+          break;
+        }
+      }
+      return position;
+    }
+    getEndPosition() {
+      if (this.endPosition == null) {
+        this.endPosition = 0;
+        this.objects.forEach(object => this.endPosition += object.getLength());
+      }
+      return this.endPosition;
+    }
+    toString() {
+      return this.objects.join("");
+    }
+    toArray() {
+      return this.objects.slice(0);
+    }
+    toJSON() {
+      return this.toArray();
+    }
+    isEqualTo(splittableList) {
+      return super.isEqualTo(...arguments) || objectArraysAreEqual(this.objects, splittableList === null || splittableList === void 0 ? void 0 : splittableList.objects);
+    }
+    contentsForInspection() {
+      return {
+        objects: "[".concat(this.objects.map(object => object.inspect()).join(", "), "]")
+      };
+    }
+  }
+  const objectArraysAreEqual = function (left) {
+    let right = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : [];
+    if (left.length !== right.length) {
+      return false;
+    }
+    let result = true;
+    for (let index = 0; index < left.length; index++) {
+      const object = left[index];
+      if (result && !object.isEqualTo(right[index])) {
+        result = false;
+      }
+    }
+    return result;
+  };
+  const startOfRange = range => range[0];
+  const endOfRange = range => range[1];
+
+  class Text extends TrixObject {
+    static textForAttachmentWithAttributes(attachment, attributes) {
+      const piece = new AttachmentPiece(attachment, attributes);
+      return new this([piece]);
+    }
+    static textForStringWithAttributes(string, attributes) {
+      const piece = new StringPiece(string, attributes);
+      return new this([piece]);
+    }
+    static fromJSON(textJSON) {
+      const pieces = Array.from(textJSON).map(pieceJSON => Piece.fromJSON(pieceJSON));
+      return new this(pieces);
+    }
+    constructor() {
+      let pieces = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : [];
+      super(...arguments);
+      const notEmpty = pieces.filter(piece => !piece.isEmpty());
+      this.pieceList = new SplittableList(notEmpty);
+    }
+    copy() {
+      return this.copyWithPieceList(this.pieceList);
+    }
+    copyWithPieceList(pieceList) {
+      return new this.constructor(pieceList.consolidate().toArray());
+    }
+    copyUsingObjectMap(objectMap) {
+      const pieces = this.getPieces().map(piece => objectMap.find(piece) || piece);
+      return new this.constructor(pieces);
+    }
+    appendText(text) {
+      return this.insertTextAtPosition(text, this.getLength());
+    }
+    insertTextAtPosition(text, position) {
+      return this.copyWithPieceList(this.pieceList.insertSplittableListAtPosition(text.pieceList, position));
+    }
+    removeTextAtRange(range) {
+      return this.copyWithPieceList(this.pieceList.removeObjectsInRange(range));
+    }
+    replaceTextAtRange(text, range) {
+      return this.removeTextAtRange(range).insertTextAtPosition(text, range[0]);
+    }
+    moveTextFromRangeToPosition(range, position) {
+      if (range[0] <= position && position <= range[1]) return;
+      const text = this.getTextAtRange(range);
+      const length = text.getLength();
+      if (range[0] < position) {
+        position -= length;
+      }
+      return this.removeTextAtRange(range).insertTextAtPosition(text, position);
+    }
+    addAttributeAtRange(attribute, value, range) {
+      const attributes = {};
+      attributes[attribute] = value;
+      return this.addAttributesAtRange(attributes, range);
+    }
+    addAttributesAtRange(attributes, range) {
+      return this.copyWithPieceList(this.pieceList.transformObjectsInRange(range, piece => piece.copyWithAdditionalAttributes(attributes)));
+    }
+    removeAttributeAtRange(attribute, range) {
+      return this.copyWithPieceList(this.pieceList.transformObjectsInRange(range, piece => piece.copyWithoutAttribute(attribute)));
+    }
+    setAttributesAtRange(attributes, range) {
+      return this.copyWithPieceList(this.pieceList.transformObjectsInRange(range, piece => piece.copyWithAttributes(attributes)));
+    }
+    getAttributesAtPosition(position) {
+      var _this$pieceList$getOb;
+      return ((_this$pieceList$getOb = this.pieceList.getObjectAtPosition(position)) === null || _this$pieceList$getOb === void 0 ? void 0 : _this$pieceList$getOb.getAttributes()) || {};
+    }
+    getCommonAttributes() {
+      const objects = Array.from(this.pieceList.toArray()).map(piece => piece.getAttributes());
+      return Hash.fromCommonAttributesOfObjects(objects).toObject();
+    }
+    getCommonAttributesAtRange(range) {
+      return this.getTextAtRange(range).getCommonAttributes() || {};
+    }
+    getExpandedRangeForAttributeAtOffset(attributeName, offset) {
+      let right;
+      let left = right = offset;
+      const length = this.getLength();
+      while (left > 0 && this.getCommonAttributesAtRange([left - 1, right])[attributeName]) {
+        left--;
+      }
+      while (right < length && this.getCommonAttributesAtRange([offset, right + 1])[attributeName]) {
+        right++;
+      }
+      return [left, right];
+    }
+    getTextAtRange(range) {
+      return this.copyWithPieceList(this.pieceList.getSplittableListInRange(range));
+    }
+    getStringAtRange(range) {
+      return this.pieceList.getSplittableListInRange(range).toString();
+    }
+    getStringAtPosition(position) {
+      return this.getStringAtRange([position, position + 1]);
+    }
+    startsWithString(string) {
+      return this.getStringAtRange([0, string.length]) === string;
+    }
+    endsWithString(string) {
+      const length = this.getLength();
+      return this.getStringAtRange([length - string.length, length]) === string;
+    }
+    getAttachmentPieces() {
+      return this.pieceList.toArray().filter(piece => !!piece.attachment);
+    }
+    getAttachments() {
+      return this.getAttachmentPieces().map(piece => piece.attachment);
+    }
+    getAttachmentAndPositionById(attachmentId) {
+      let position = 0;
+      for (const piece of this.pieceList.toArray()) {
+        var _piece$attachment;
+        if (((_piece$attachment = piece.attachment) === null || _piece$attachment === void 0 ? void 0 : _piece$attachment.id) === attachmentId) {
+          return {
+            attachment: piece.attachment,
+            position
+          };
+        }
+        position += piece.length;
+      }
+      return {
+        attachment: null,
+        position: null
+      };
+    }
+    getAttachmentById(attachmentId) {
+      const {
+        attachment
+      } = this.getAttachmentAndPositionById(attachmentId);
+      return attachment;
+    }
+    getRangeOfAttachment(attachment) {
+      const attachmentAndPosition = this.getAttachmentAndPositionById(attachment.id);
+      const position = attachmentAndPosition.position;
+      attachment = attachmentAndPosition.attachment;
+      if (attachment) {
+        return [position, position + 1];
+      }
+    }
+    updateAttributesForAttachment(attributes, attachment) {
+      const range = this.getRangeOfAttachment(attachment);
+      if (range) {
+        return this.addAttributesAtRange(attributes, range);
+      } else {
+        return this;
+      }
+    }
+    getLength() {
+      return this.pieceList.getEndPosition();
+    }
+    isEmpty() {
+      return this.getLength() === 0;
+    }
+    isEqualTo(text) {
+      var _text$pieceList;
+      return super.isEqualTo(text) || (text === null || text === void 0 || (_text$pieceList = text.pieceList) === null || _text$pieceList === void 0 ? void 0 : _text$pieceList.isEqualTo(this.pieceList));
+    }
+    isBlockBreak() {
+      return this.getLength() === 1 && this.pieceList.getObjectAtIndex(0).isBlockBreak();
+    }
+    eachPiece(callback) {
+      return this.pieceList.eachObject(callback);
+    }
+    getPieces() {
+      return this.pieceList.toArray();
+    }
+    getPieceAtPosition(position) {
+      return this.pieceList.getObjectAtPosition(position);
+    }
+    contentsForInspection() {
+      return {
+        pieceList: this.pieceList.inspect()
+      };
+    }
+    toSerializableText() {
+      const pieceList = this.pieceList.selectSplittableList(piece => piece.isSerializable());
+      return this.copyWithPieceList(pieceList);
+    }
+    toString() {
+      return this.pieceList.toString();
+    }
+    toJSON() {
+      return this.pieceList.toJSON();
+    }
+    toConsole() {
+      return JSON.stringify(this.pieceList.toArray().map(piece => JSON.parse(piece.toConsole())));
+    }
+
+    // BIDI
+
+    getDirection() {
+      return getDirection(this.toString());
+    }
+    isRTL() {
+      return this.getDirection() === "rtl";
+    }
+  }
+
+  class Block extends TrixObject {
+    static fromJSON(blockJSON) {
+      const text = Text.fromJSON(blockJSON.text);
+      return new this(text, blockJSON.attributes, blockJSON.htmlAttributes);
+    }
+    constructor(text, attributes, htmlAttributes) {
+      super(...arguments);
+      this.text = applyBlockBreakToText(text || new Text());
+      this.attributes = attributes || [];
+      this.htmlAttributes = htmlAttributes || {};
+    }
+    isEmpty() {
+      return this.text.isBlockBreak();
+    }
+    isEqualTo(block) {
+      if (super.isEqualTo(block)) return true;
+      return this.text.isEqualTo(block === null || block === void 0 ? void 0 : block.text) && arraysAreEqual(this.attributes, block === null || block === void 0 ? void 0 : block.attributes) && objectsAreEqual(this.htmlAttributes, block === null || block === void 0 ? void 0 : block.htmlAttributes);
+    }
+    copyWithText(text) {
+      return new Block(text, this.attributes, this.htmlAttributes);
+    }
+    copyWithoutText() {
+      return this.copyWithText(null);
+    }
+    copyWithAttributes(attributes) {
+      return new Block(this.text, attributes, this.htmlAttributes);
+    }
+    copyWithoutAttributes() {
+      return this.copyWithAttributes(null);
+    }
+    copyUsingObjectMap(objectMap) {
+      const mappedText = objectMap.find(this.text);
+      if (mappedText) {
+        return this.copyWithText(mappedText);
+      } else {
+        return this.copyWithText(this.text.copyUsingObjectMap(objectMap));
+      }
+    }
+    addAttribute(attribute) {
+      const attributes = this.attributes.concat(expandAttribute(attribute));
+      return this.copyWithAttributes(attributes);
+    }
+    addHTMLAttribute(attribute, value) {
+      const htmlAttributes = Object.assign({}, this.htmlAttributes, {
+        [attribute]: value
+      });
+      return new Block(this.text, this.attributes, htmlAttributes);
+    }
+    removeAttribute(attribute) {
+      const {
+        listAttribute
+      } = getBlockConfig(attribute);
+      const attributes = removeLastValue(removeLastValue(this.attributes, attribute), listAttribute);
+      return this.copyWithAttributes(attributes);
+    }
+    removeLastAttribute() {
+      return this.removeAttribute(this.getLastAttribute());
+    }
+    getLastAttribute() {
+      return getLastElement(this.attributes);
+    }
+    getAttributes() {
+      return this.attributes.slice(0);
+    }
+    getAttributeLevel() {
+      return this.attributes.length;
+    }
+    getAttributeAtLevel(level) {
+      return this.attributes[level - 1];
+    }
+    hasAttribute(attributeName) {
+      return this.attributes.includes(attributeName);
+    }
+    hasAttributes() {
+      return this.getAttributeLevel() > 0;
+    }
+    getLastNestableAttribute() {
+      return getLastElement(this.getNestableAttributes());
+    }
+    getNestableAttributes() {
+      return this.attributes.filter(attribute => getBlockConfig(attribute).nestable);
+    }
+    getNestingLevel() {
+      return this.getNestableAttributes().length;
+    }
+    decreaseNestingLevel() {
+      const attribute = this.getLastNestableAttribute();
+      if (attribute) {
+        return this.removeAttribute(attribute);
+      } else {
+        return this;
+      }
+    }
+    increaseNestingLevel() {
+      const attribute = this.getLastNestableAttribute();
+      if (attribute) {
+        const index = this.attributes.lastIndexOf(attribute);
+        const attributes = spliceArray(this.attributes, index + 1, 0, ...expandAttribute(attribute));
+        return this.copyWithAttributes(attributes);
+      } else {
+        return this;
+      }
+    }
+    getListItemAttributes() {
+      return this.attributes.filter(attribute => getBlockConfig(attribute).listAttribute);
+    }
+    isListItem() {
+      var _getBlockConfig;
+      return (_getBlockConfig = getBlockConfig(this.getLastAttribute())) === null || _getBlockConfig === void 0 ? void 0 : _getBlockConfig.listAttribute;
+    }
+    isTerminalBlock() {
+      var _getBlockConfig2;
+      return (_getBlockConfig2 = getBlockConfig(this.getLastAttribute())) === null || _getBlockConfig2 === void 0 ? void 0 : _getBlockConfig2.terminal;
+    }
+    breaksOnReturn() {
+      var _getBlockConfig3;
+      return (_getBlockConfig3 = getBlockConfig(this.getLastAttribute())) === null || _getBlockConfig3 === void 0 ? void 0 : _getBlockConfig3.breakOnReturn;
+    }
+    findLineBreakInDirectionFromPosition(direction, position) {
+      const string = this.toString();
+      let result;
+      switch (direction) {
+        case "forward":
+          result = string.indexOf("\n", position);
+          break;
+        case "backward":
+          result = string.slice(0, position).lastIndexOf("\n");
+      }
+      if (result !== -1) {
+        return result;
+      }
+    }
+    contentsForInspection() {
+      return {
+        text: this.text.inspect(),
+        attributes: this.attributes
+      };
+    }
+    toString() {
+      return this.text.toString();
+    }
+    toJSON() {
+      return {
+        text: this.text,
+        attributes: this.attributes,
+        htmlAttributes: this.htmlAttributes
+      };
+    }
+
+    // BIDI
+
+    getDirection() {
+      return this.text.getDirection();
+    }
+    isRTL() {
+      return this.text.isRTL();
+    }
+
+    // Splittable
+
+    getLength() {
+      return this.text.getLength();
+    }
+    canBeConsolidatedWith(block) {
+      return !this.hasAttributes() && !block.hasAttributes() && this.getDirection() === block.getDirection();
+    }
+    consolidateWith(block) {
+      const newlineText = Text.textForStringWithAttributes("\n");
+      const text = this.getTextWithoutBlockBreak().appendText(newlineText);
+      return this.copyWithText(text.appendText(block.text));
+    }
+    splitAtOffset(offset) {
+      let left, right;
+      if (offset === 0) {
+        left = null;
+        right = this;
+      } else if (offset === this.getLength()) {
+        left = this;
+        right = null;
+      } else {
+        left = this.copyWithText(this.text.getTextAtRange([0, offset]));
+        right = this.copyWithText(this.text.getTextAtRange([offset, this.getLength()]));
+      }
+      return [left, right];
+    }
+    getBlockBreakPosition() {
+      return this.text.getLength() - 1;
+    }
+    getTextWithoutBlockBreak() {
+      if (textEndsInBlockBreak(this.text)) {
+        return this.text.getTextAtRange([0, this.getBlockBreakPosition()]);
+      } else {
+        return this.text.copy();
+      }
+    }
+
+    // Grouping
+
+    canBeGrouped(depth) {
+      return this.attributes[depth];
+    }
+    canBeGroupedWith(otherBlock, depth) {
+      const otherAttributes = otherBlock.getAttributes();
+      const otherAttribute = otherAttributes[depth];
+      const attribute = this.attributes[depth];
+      return attribute === otherAttribute && !(getBlockConfig(attribute).group === false && !getListAttributeNames().includes(otherAttributes[depth + 1])) && (this.getDirection() === otherBlock.getDirection() || otherBlock.isEmpty());
+    }
+  }
+
+  // Block breaks
+
+  const applyBlockBreakToText = function (text) {
+    text = unmarkExistingInnerBlockBreaksInText(text);
+    text = addBlockBreakToText(text);
+    return text;
+  };
+  const unmarkExistingInnerBlockBreaksInText = function (text) {
+    let modified = false;
+    const pieces = text.getPieces();
+    let innerPieces = pieces.slice(0, pieces.length - 1);
+    const lastPiece = pieces[pieces.length - 1];
+    if (!lastPiece) return text;
+    innerPieces = innerPieces.map(piece => {
+      if (piece.isBlockBreak()) {
+        modified = true;
+        return unmarkBlockBreakPiece(piece);
+      } else {
+        return piece;
+      }
+    });
+    if (modified) {
+      return new Text([...innerPieces, lastPiece]);
+    } else {
+      return text;
+    }
+  };
+  const blockBreakText = Text.textForStringWithAttributes("\n", {
+    blockBreak: true
+  });
+  const addBlockBreakToText = function (text) {
+    if (textEndsInBlockBreak(text)) {
+      return text;
+    } else {
+      return text.appendText(blockBreakText);
+    }
+  };
+  const textEndsInBlockBreak = function (text) {
+    const length = text.getLength();
+    if (length === 0) {
+      return false;
+    }
+    const endText = text.getTextAtRange([length - 1, length]);
+    return endText.isBlockBreak();
+  };
+  const unmarkBlockBreakPiece = piece => piece.copyWithoutAttribute("blockBreak");
+
+  // Attributes
+
+  const expandAttribute = function (attribute) {
+    const {
+      listAttribute
+    } = getBlockConfig(attribute);
+    if (listAttribute) {
+      return [listAttribute, attribute];
+    } else {
+      return [attribute];
+    }
+  };
+
+  // Array helpers
+
+  const getLastElement = array => array.slice(-1)[0];
+  const removeLastValue = function (array, value) {
+    const index = array.lastIndexOf(value);
+    if (index === -1) {
+      return array;
+    } else {
+      return spliceArray(array, index, 1);
+    }
+  };
+
+  class Document extends TrixObject {
+    static fromJSON(documentJSON) {
+      const blocks = Array.from(documentJSON).map(blockJSON => Block.fromJSON(blockJSON));
+      return new this(blocks);
+    }
+    static fromString(string, textAttributes) {
+      const text = Text.textForStringWithAttributes(string, textAttributes);
+      return new this([new Block(text)]);
+    }
+    constructor() {
+      let blocks = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : [];
+      super(...arguments);
+      if (blocks.length === 0) {
+        blocks = [new Block()];
+      }
+      this.blockList = SplittableList.box(blocks);
+    }
+    isEmpty() {
+      const block = this.getBlockAtIndex(0);
+      return this.blockList.length === 1 && block.isEmpty() && !block.hasAttributes();
+    }
+    copy() {
+      let options = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
+      const blocks = options.consolidateBlocks ? this.blockList.consolidate().toArray() : this.blockList.toArray();
+      return new this.constructor(blocks);
+    }
+    copyUsingObjectsFromDocument(sourceDocument) {
+      const objectMap = new ObjectMap(sourceDocument.getObjects());
+      return this.copyUsingObjectMap(objectMap);
+    }
+    copyUsingObjectMap(objectMap) {
+      const blocks = this.getBlocks().map(block => {
+        const mappedBlock = objectMap.find(block);
+        return mappedBlock || block.copyUsingObjectMap(objectMap);
+      });
+      return new this.constructor(blocks);
+    }
+    copyWithBaseBlockAttributes() {
+      let blockAttributes = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : [];
+      const blocks = this.getBlocks().map(block => {
+        const attributes = blockAttributes.concat(block.getAttributes());
+        return block.copyWithAttributes(attributes);
+      });
+      return new this.constructor(blocks);
+    }
+    replaceBlock(oldBlock, newBlock) {
+      const index = this.blockList.indexOf(oldBlock);
+      if (index === -1) {
+        return this;
+      }
+      return new this.constructor(this.blockList.replaceObjectAtIndex(newBlock, index));
+    }
+    insertDocumentAtRange(document, range) {
+      const {
+        blockList
+      } = document;
+      range = normalizeRange(range);
+      let [position] = range;
+      const {
+        index,
+        offset
+      } = this.locationFromPosition(position);
+      let result = this;
+      const block = this.getBlockAtPosition(position);
+      if (rangeIsCollapsed(range) && block.isEmpty() && !block.hasAttributes()) {
+        result = new this.constructor(result.blockList.removeObjectAtIndex(index));
+      } else if (block.getBlockBreakPosition() === offset) {
+        position++;
+      }
+      result = result.removeTextAtRange(range);
+      return new this.constructor(result.blockList.insertSplittableListAtPosition(blockList, position));
+    }
+    mergeDocumentAtRange(document, range) {
+      let formattedDocument, result;
+      range = normalizeRange(range);
+      const [startPosition] = range;
+      const startLocation = this.locationFromPosition(startPosition);
+      const blockAttributes = this.getBlockAtIndex(startLocation.index).getAttributes();
+      const baseBlockAttributes = document.getBaseBlockAttributes();
+      const trailingBlockAttributes = blockAttributes.slice(-baseBlockAttributes.length);
+      if (arraysAreEqual(baseBlockAttributes, trailingBlockAttributes)) {
+        const leadingBlockAttributes = blockAttributes.slice(0, -baseBlockAttributes.length);
+        formattedDocument = document.copyWithBaseBlockAttributes(leadingBlockAttributes);
+      } else {
+        formattedDocument = document.copy({
+          consolidateBlocks: true
+        }).copyWithBaseBlockAttributes(blockAttributes);
+      }
+      const blockCount = formattedDocument.getBlockCount();
+      const firstBlock = formattedDocument.getBlockAtIndex(0);
+      if (arraysAreEqual(blockAttributes, firstBlock.getAttributes())) {
+        const firstText = firstBlock.getTextWithoutBlockBreak();
+        result = this.insertTextAtRange(firstText, range);
+        if (blockCount > 1) {
+          formattedDocument = new this.constructor(formattedDocument.getBlocks().slice(1));
+          const position = startPosition + firstText.getLength();
+          result = result.insertDocumentAtRange(formattedDocument, position);
+        }
+      } else {
+        result = this.insertDocumentAtRange(formattedDocument, range);
+      }
+      return result;
+    }
+    insertTextAtRange(text, range) {
+      range = normalizeRange(range);
+      const [startPosition] = range;
+      const {
+        index,
+        offset
+      } = this.locationFromPosition(startPosition);
+      const document = this.removeTextAtRange(range);
+      return new this.constructor(document.blockList.editObjectAtIndex(index, block => block.copyWithText(block.text.insertTextAtPosition(text, offset))));
+    }
+    removeTextAtRange(range) {
+      let blocks;
+      range = normalizeRange(range);
+      const [leftPosition, rightPosition] = range;
+      if (rangeIsCollapsed(range)) {
+        return this;
+      }
+      const [leftLocation, rightLocation] = Array.from(this.locationRangeFromRange(range));
+      const leftIndex = leftLocation.index;
+      const leftOffset = leftLocation.offset;
+      const leftBlock = this.getBlockAtIndex(leftIndex);
+      const rightIndex = rightLocation.index;
+      const rightOffset = rightLocation.offset;
+      const rightBlock = this.getBlockAtIndex(rightIndex);
+      const removeRightNewline = rightPosition - leftPosition === 1 && leftBlock.getBlockBreakPosition() === leftOffset && rightBlock.getBlockBreakPosition() !== rightOffset && rightBlock.text.getStringAtPosition(rightOffset) === "\n";
+      if (removeRightNewline) {
+        blocks = this.blockList.editObjectAtIndex(rightIndex, block => block.copyWithText(block.text.removeTextAtRange([rightOffset, rightOffset + 1])));
+      } else {
+        let block;
+        const leftText = leftBlock.text.getTextAtRange([0, leftOffset]);
+        const rightText = rightBlock.text.getTextAtRange([rightOffset, rightBlock.getLength()]);
+        const text = leftText.appendText(rightText);
+        const removingLeftBlock = leftIndex !== rightIndex && leftOffset === 0;
+        const useRightBlock = removingLeftBlock && leftBlock.getAttributeLevel() >= rightBlock.getAttributeLevel();
+        if (useRightBlock) {
+          block = rightBlock.copyWithText(text);
+        } else {
+          block = leftBlock.copyWithText(text);
+        }
+        const affectedBlockCount = rightIndex + 1 - leftIndex;
+        blocks = this.blockList.splice(leftIndex, affectedBlockCount, block);
+      }
+      return new this.constructor(blocks);
+    }
+    moveTextFromRangeToPosition(range, position) {
+      let text;
+      range = normalizeRange(range);
+      const [startPosition, endPosition] = range;
+      if (startPosition <= position && position <= endPosition) {
+        return this;
+      }
+      let document = this.getDocumentAtRange(range);
+      let result = this.removeTextAtRange(range);
+      const movingRightward = startPosition < position;
+      if (movingRightward) {
+        position -= document.getLength();
+      }
+      const [firstBlock, ...blocks] = document.getBlocks();
+      if (blocks.length === 0) {
+        text = firstBlock.getTextWithoutBlockBreak();
+        if (movingRightward) {
+          position += 1;
+        }
+      } else {
+        text = firstBlock.text;
+      }
+      result = result.insertTextAtRange(text, position);
+      if (blocks.length === 0) {
+        return result;
+      }
+      document = new this.constructor(blocks);
+      position += text.getLength();
+      return result.insertDocumentAtRange(document, position);
+    }
+    addAttributeAtRange(attribute, value, range) {
+      let {
+        blockList
+      } = this;
+      this.eachBlockAtRange(range, (block, textRange, index) => blockList = blockList.editObjectAtIndex(index, function () {
+        if (getBlockConfig(attribute)) {
+          return block.addAttribute(attribute, value);
+        } else {
+          if (textRange[0] === textRange[1]) {
+            return block;
+          } else {
+            return block.copyWithText(block.text.addAttributeAtRange(attribute, value, textRange));
+          }
+        }
+      }));
+      return new this.constructor(blockList);
+    }
+    addAttribute(attribute, value) {
+      let {
+        blockList
+      } = this;
+      this.eachBlock((block, index) => blockList = blockList.editObjectAtIndex(index, () => block.addAttribute(attribute, value)));
+      return new this.constructor(blockList);
+    }
+    removeAttributeAtRange(attribute, range) {
+      let {
+        blockList
+      } = this;
+      this.eachBlockAtRange(range, function (block, textRange, index) {
+        if (getBlockConfig(attribute)) {
+          blockList = blockList.editObjectAtIndex(index, () => block.removeAttribute(attribute));
+        } else if (textRange[0] !== textRange[1]) {
+          blockList = blockList.editObjectAtIndex(index, () => block.copyWithText(block.text.removeAttributeAtRange(attribute, textRange)));
+        }
+      });
+      return new this.constructor(blockList);
+    }
+    updateAttributesForAttachment(attributes, attachment) {
+      const range = this.getRangeOfAttachment(attachment);
+      const [startPosition] = Array.from(range);
+      const {
+        index
+      } = this.locationFromPosition(startPosition);
+      const text = this.getTextAtIndex(index);
+      return new this.constructor(this.blockList.editObjectAtIndex(index, block => block.copyWithText(text.updateAttributesForAttachment(attributes, attachment))));
+    }
+    removeAttributeForAttachment(attribute, attachment) {
+      const range = this.getRangeOfAttachment(attachment);
+      return this.removeAttributeAtRange(attribute, range);
+    }
+    setHTMLAttributeAtPosition(position, name, value) {
+      const block = this.getBlockAtPosition(position);
+      const updatedBlock = block.addHTMLAttribute(name, value);
+      return this.replaceBlock(block, updatedBlock);
+    }
+    insertBlockBreakAtRange(range) {
+      let blocks;
+      range = normalizeRange(range);
+      const [startPosition] = range;
+      const {
+        offset
+      } = this.locationFromPosition(startPosition);
+      const document = this.removeTextAtRange(range);
+      if (offset === 0) {
+        blocks = [new Block()];
+      }
+      return new this.constructor(document.blockList.insertSplittableListAtPosition(new SplittableList(blocks), startPosition));
+    }
+    applyBlockAttributeAtRange(attributeName, value, range) {
+      const expanded = this.expandRangeToLineBreaksAndSplitBlocks(range);
+      let document = expanded.document;
+      range = expanded.range;
+      const blockConfig = getBlockConfig(attributeName);
+      if (blockConfig.listAttribute) {
+        document = document.removeLastListAttributeAtRange(range, {
+          exceptAttributeName: attributeName
+        });
+        const converted = document.convertLineBreaksToBlockBreaksInRange(range);
+        document = converted.document;
+        range = converted.range;
+      } else if (blockConfig.exclusive) {
+        document = document.removeBlockAttributesAtRange(range);
+      } else if (blockConfig.terminal) {
+        document = document.removeLastTerminalAttributeAtRange(range);
+      } else {
+        document = document.consolidateBlocksAtRange(range);
+      }
+      return document.addAttributeAtRange(attributeName, value, range);
+    }
+    removeLastListAttributeAtRange(range) {
+      let options = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+      let {
+        blockList
+      } = this;
+      this.eachBlockAtRange(range, function (block, textRange, index) {
+        const lastAttributeName = block.getLastAttribute();
+        if (!lastAttributeName) {
+          return;
+        }
+        if (!getBlockConfig(lastAttributeName).listAttribute) {
+          return;
+        }
+        if (lastAttributeName === options.exceptAttributeName) {
+          return;
+        }
+        blockList = blockList.editObjectAtIndex(index, () => block.removeAttribute(lastAttributeName));
+      });
+      return new this.constructor(blockList);
+    }
+    removeLastTerminalAttributeAtRange(range) {
+      let {
+        blockList
+      } = this;
+      this.eachBlockAtRange(range, function (block, textRange, index) {
+        const lastAttributeName = block.getLastAttribute();
+        if (!lastAttributeName) {
+          return;
+        }
+        if (!getBlockConfig(lastAttributeName).terminal) {
+          return;
+        }
+        blockList = blockList.editObjectAtIndex(index, () => block.removeAttribute(lastAttributeName));
+      });
+      return new this.constructor(blockList);
+    }
+    removeBlockAttributesAtRange(range) {
+      let {
+        blockList
+      } = this;
+      this.eachBlockAtRange(range, function (block, textRange, index) {
+        if (block.hasAttributes()) {
+          blockList = blockList.editObjectAtIndex(index, () => block.copyWithoutAttributes());
+        }
+      });
+      return new this.constructor(blockList);
+    }
+    expandRangeToLineBreaksAndSplitBlocks(range) {
+      let position;
+      range = normalizeRange(range);
+      let [startPosition, endPosition] = range;
+      const startLocation = this.locationFromPosition(startPosition);
+      const endLocation = this.locationFromPosition(endPosition);
+      let document = this;
+      const startBlock = document.getBlockAtIndex(startLocation.index);
+      startLocation.offset = startBlock.findLineBreakInDirectionFromPosition("backward", startLocation.offset);
+      if (startLocation.offset != null) {
+        position = document.positionFromLocation(startLocation);
+        document = document.insertBlockBreakAtRange([position, position + 1]);
+        endLocation.index += 1;
+        endLocation.offset -= document.getBlockAtIndex(startLocation.index).getLength();
+        startLocation.index += 1;
+      }
+      startLocation.offset = 0;
+      if (endLocation.offset === 0 && endLocation.index > startLocation.index) {
+        endLocation.index -= 1;
+        endLocation.offset = document.getBlockAtIndex(endLocation.index).getBlockBreakPosition();
+      } else {
+        const endBlock = document.getBlockAtIndex(endLocation.index);
+        if (endBlock.text.getStringAtRange([endLocation.offset - 1, endLocation.offset]) === "\n") {
+          endLocation.offset -= 1;
+        } else {
+          endLocation.offset = endBlock.findLineBreakInDirectionFromPosition("forward", endLocation.offset);
+        }
+        if (endLocation.offset !== endBlock.getBlockBreakPosition()) {
+          position = document.positionFromLocation(endLocation);
+          document = document.insertBlockBreakAtRange([position, position + 1]);
+        }
+      }
+      startPosition = document.positionFromLocation(startLocation);
+      endPosition = document.positionFromLocation(endLocation);
+      range = normalizeRange([startPosition, endPosition]);
+      return {
+        document,
+        range
+      };
+    }
+    convertLineBreaksToBlockBreaksInRange(range) {
+      range = normalizeRange(range);
+      let [position] = range;
+      const string = this.getStringAtRange(range).slice(0, -1);
+      let document = this;
+      string.replace(/.*?\n/g, function (match) {
+        position += match.length;
+        document = document.insertBlockBreakAtRange([position - 1, position]);
+      });
+      return {
+        document,
+        range
+      };
+    }
+    consolidateBlocksAtRange(range) {
+      range = normalizeRange(range);
+      const [startPosition, endPosition] = range;
+      const startIndex = this.locationFromPosition(startPosition).index;
+      const endIndex = this.locationFromPosition(endPosition).index;
+      return new this.constructor(this.blockList.consolidateFromIndexToIndex(startIndex, endIndex));
+    }
+    getDocumentAtRange(range) {
+      range = normalizeRange(range);
+      const blocks = this.blockList.getSplittableListInRange(range).toArray();
+      return new this.constructor(blocks);
+    }
+    getStringAtRange(range) {
+      let endIndex;
+      const array = range = normalizeRange(range),
+        endPosition = array[array.length - 1];
+      if (endPosition !== this.getLength()) {
+        endIndex = -1;
+      }
+      return this.getDocumentAtRange(range).toString().slice(0, endIndex);
+    }
+    getBlockAtIndex(index) {
+      return this.blockList.getObjectAtIndex(index);
+    }
+    getBlockAtPosition(position) {
+      const {
+        index
+      } = this.locationFromPosition(position);
+      return this.getBlockAtIndex(index);
+    }
+    getTextAtIndex(index) {
+      var _this$getBlockAtIndex;
+      return (_this$getBlockAtIndex = this.getBlockAtIndex(index)) === null || _this$getBlockAtIndex === void 0 ? void 0 : _this$getBlockAtIndex.text;
+    }
+    getTextAtPosition(position) {
+      const {
+        index
+      } = this.locationFromPosition(position);
+      return this.getTextAtIndex(index);
+    }
+    getPieceAtPosition(position) {
+      const {
+        index,
+        offset
+      } = this.locationFromPosition(position);
+      return this.getTextAtIndex(index).getPieceAtPosition(offset);
+    }
+    getCharacterAtPosition(position) {
+      const {
+        index,
+        offset
+      } = this.locationFromPosition(position);
+      return this.getTextAtIndex(index).getStringAtRange([offset, offset + 1]);
+    }
+    getLength() {
+      return this.blockList.getEndPosition();
+    }
+    getBlocks() {
+      return this.blockList.toArray();
+    }
+    getBlockCount() {
+      return this.blockList.length;
+    }
+    getEditCount() {
+      return this.editCount;
+    }
+    eachBlock(callback) {
+      return this.blockList.eachObject(callback);
+    }
+    eachBlockAtRange(range, callback) {
+      let block, textRange;
+      range = normalizeRange(range);
+      const [startPosition, endPosition] = range;
+      const startLocation = this.locationFromPosition(startPosition);
+      const endLocation = this.locationFromPosition(endPosition);
+      if (startLocation.index === endLocation.index) {
+        block = this.getBlockAtIndex(startLocation.index);
+        textRange = [startLocation.offset, endLocation.offset];
+        return callback(block, textRange, startLocation.index);
+      } else {
+        for (let index = startLocation.index; index <= endLocation.index; index++) {
+          block = this.getBlockAtIndex(index);
+          if (block) {
+            switch (index) {
+              case startLocation.index:
+                textRange = [startLocation.offset, block.text.getLength()];
+                break;
+              case endLocation.index:
+                textRange = [0, endLocation.offset];
+                break;
+              default:
+                textRange = [0, block.text.getLength()];
+            }
+            callback(block, textRange, index);
+          }
+        }
+      }
+    }
+    getCommonAttributesAtRange(range) {
+      range = normalizeRange(range);
+      const [startPosition] = range;
+      if (rangeIsCollapsed(range)) {
+        return this.getCommonAttributesAtPosition(startPosition);
+      } else {
+        const textAttributes = [];
+        const blockAttributes = [];
+        this.eachBlockAtRange(range, function (block, textRange) {
+          if (textRange[0] !== textRange[1]) {
+            textAttributes.push(block.text.getCommonAttributesAtRange(textRange));
+            return blockAttributes.push(attributesForBlock(block));
+          }
+        });
+        return Hash.fromCommonAttributesOfObjects(textAttributes).merge(Hash.fromCommonAttributesOfObjects(blockAttributes)).toObject();
+      }
+    }
+    getCommonAttributesAtPosition(position) {
+      let key, value;
+      const {
+        index,
+        offset
+      } = this.locationFromPosition(position);
+      const block = this.getBlockAtIndex(index);
+      if (!block) {
+        return {};
+      }
+      const commonAttributes = attributesForBlock(block);
+      const attributes = block.text.getAttributesAtPosition(offset);
+      const attributesLeft = block.text.getAttributesAtPosition(offset - 1);
+      const inheritableAttributes = Object.keys(text_attributes).filter(key => {
+        return text_attributes[key].inheritable;
+      });
+      for (key in attributesLeft) {
+        value = attributesLeft[key];
+        if (value === attributes[key] || inheritableAttributes.includes(key)) {
+          commonAttributes[key] = value;
+        }
+      }
+      return commonAttributes;
+    }
+    getRangeOfCommonAttributeAtPosition(attributeName, position) {
+      const {
+        index,
+        offset
+      } = this.locationFromPosition(position);
+      const text = this.getTextAtIndex(index);
+      const [startOffset, endOffset] = Array.from(text.getExpandedRangeForAttributeAtOffset(attributeName, offset));
+      const start = this.positionFromLocation({
+        index,
+        offset: startOffset
+      });
+      const end = this.positionFromLocation({
+        index,
+        offset: endOffset
+      });
+      return normalizeRange([start, end]);
+    }
+    getBaseBlockAttributes() {
+      let baseBlockAttributes = this.getBlockAtIndex(0).getAttributes();
+      for (let blockIndex = 1; blockIndex < this.getBlockCount(); blockIndex++) {
+        const blockAttributes = this.getBlockAtIndex(blockIndex).getAttributes();
+        const lastAttributeIndex = Math.min(baseBlockAttributes.length, blockAttributes.length);
+        baseBlockAttributes = (() => {
+          const result = [];
+          for (let index = 0; index < lastAttributeIndex; index++) {
+            if (blockAttributes[index] !== baseBlockAttributes[index]) {
+              break;
+            }
+            result.push(blockAttributes[index]);
+          }
+          return result;
+        })();
+      }
+      return baseBlockAttributes;
+    }
+    getAttachmentById(attachmentId) {
+      for (const attachment of this.getAttachments()) {
+        if (attachment.id === attachmentId) {
+          return attachment;
+        }
+      }
+    }
+    getAttachmentPieces() {
+      let attachmentPieces = [];
+      this.blockList.eachObject(_ref => {
+        let {
+          text
+        } = _ref;
+        return attachmentPieces = attachmentPieces.concat(text.getAttachmentPieces());
+      });
+      return attachmentPieces;
+    }
+    getAttachments() {
+      return this.getAttachmentPieces().map(piece => piece.attachment);
+    }
+    getRangeOfAttachment(attachment) {
+      let position = 0;
+      const iterable = this.blockList.toArray();
+      for (let index = 0; index < iterable.length; index++) {
+        const {
+          text
+        } = iterable[index];
+        const textRange = text.getRangeOfAttachment(attachment);
+        if (textRange) {
+          return normalizeRange([position + textRange[0], position + textRange[1]]);
+        }
+        position += text.getLength();
+      }
+    }
+    getLocationRangeOfAttachment(attachment) {
+      const range = this.getRangeOfAttachment(attachment);
+      return this.locationRangeFromRange(range);
+    }
+    getAttachmentPieceForAttachment(attachment) {
+      for (const piece of this.getAttachmentPieces()) {
+        if (piece.attachment === attachment) {
+          return piece;
+        }
+      }
+    }
+    findRangesForBlockAttribute(attributeName) {
+      let position = 0;
+      const ranges = [];
+      this.getBlocks().forEach(block => {
+        const length = block.getLength();
+        if (block.hasAttribute(attributeName)) {
+          ranges.push([position, position + length]);
+        }
+        position += length;
+      });
+      return ranges;
+    }
+    findRangesForTextAttribute(attributeName) {
+      let {
+        withValue
+      } = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+      let position = 0;
+      let range = [];
+      const ranges = [];
+      const match = function (piece) {
+        if (withValue) {
+          return piece.getAttribute(attributeName) === withValue;
+        } else {
+          return piece.hasAttribute(attributeName);
+        }
+      };
+      this.getPieces().forEach(piece => {
+        const length = piece.getLength();
+        if (match(piece)) {
+          if (range[1] === position) {
+            range[1] = position + length;
+          } else {
+            ranges.push(range = [position, position + length]);
+          }
+        }
+        position += length;
+      });
+      return ranges;
+    }
+    locationFromPosition(position) {
+      const location = this.blockList.findIndexAndOffsetAtPosition(Math.max(0, position));
+      if (location.index != null) {
+        return location;
+      } else {
+        const blocks = this.getBlocks();
+        return {
+          index: blocks.length - 1,
+          offset: blocks[blocks.length - 1].getLength()
+        };
+      }
+    }
+    positionFromLocation(location) {
+      return this.blockList.findPositionAtIndexAndOffset(location.index, location.offset);
+    }
+    locationRangeFromPosition(position) {
+      return normalizeRange(this.locationFromPosition(position));
+    }
+    locationRangeFromRange(range) {
+      range = normalizeRange(range);
+      if (!range) return;
+      const [startPosition, endPosition] = Array.from(range);
+      const startLocation = this.locationFromPosition(startPosition);
+      const endLocation = this.locationFromPosition(endPosition);
+      return normalizeRange([startLocation, endLocation]);
+    }
+    rangeFromLocationRange(locationRange) {
+      let rightPosition;
+      locationRange = normalizeRange(locationRange);
+      const leftPosition = this.positionFromLocation(locationRange[0]);
+      if (!rangeIsCollapsed(locationRange)) {
+        rightPosition = this.positionFromLocation(locationRange[1]);
+      }
+      return normalizeRange([leftPosition, rightPosition]);
+    }
+    isEqualTo(document) {
+      return this.blockList.isEqualTo(document === null || document === void 0 ? void 0 : document.blockList);
+    }
+    getTexts() {
+      return this.getBlocks().map(block => block.text);
+    }
+    getPieces() {
+      const pieces = [];
+      Array.from(this.getTexts()).forEach(text => {
+        pieces.push(...Array.from(text.getPieces() || []));
+      });
+      return pieces;
+    }
+    getObjects() {
+      return this.getBlocks().concat(this.getTexts()).concat(this.getPieces());
+    }
+    toSerializableDocument() {
+      const blocks = [];
+      this.blockList.eachObject(block => blocks.push(block.copyWithText(block.text.toSerializableText())));
+      return new this.constructor(blocks);
+    }
+    toString() {
+      return this.blockList.toString();
+    }
+    toJSON() {
+      return this.blockList.toJSON();
+    }
+    toConsole() {
+      return JSON.stringify(this.blockList.toArray().map(block => JSON.parse(block.text.toConsole())));
+    }
+  }
+  const attributesForBlock = function (block) {
+    const attributes = {};
+    const attributeName = block.getLastAttribute();
+    if (attributeName) {
+      attributes[attributeName] = true;
+    }
+    return attributes;
+  };
+
+  /* eslint-disable
+      no-case-declarations,
+      no-irregular-whitespace,
+  */
+  const pieceForString = function (string) {
+    let attributes = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+    const type = "string";
+    string = normalizeSpaces(string);
+    return {
+      string,
+      attributes,
+      type
+    };
+  };
+  const pieceForAttachment = function (attachment) {
+    let attributes = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+    const type = "attachment";
+    return {
+      attachment,
+      attributes,
+      type
+    };
+  };
+  const blockForAttributes = function () {
+    let attributes = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
+    let htmlAttributes = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+    const text = [];
+    return {
+      text,
+      attributes,
+      htmlAttributes
+    };
+  };
+  const parseTrixDataAttribute = (element, name) => {
+    try {
+      return JSON.parse(element.getAttribute("data-trix-".concat(name)));
+    } catch (error) {
+      return {};
+    }
+  };
+  const getImageDimensions = element => {
+    const width = element.getAttribute("width");
+    const height = element.getAttribute("height");
+    const dimensions = {};
+    if (width) {
+      dimensions.width = parseInt(width, 10);
+    }
+    if (height) {
+      dimensions.height = parseInt(height, 10);
+    }
+    return dimensions;
+  };
+  class HTMLParser extends BasicObject {
+    static parse(html, options) {
+      const parser = new this(html, options);
+      parser.parse();
+      return parser;
+    }
+    constructor(html) {
+      let {
+        referenceElement,
+        purifyOptions
+      } = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+      super(...arguments);
+      this.html = html;
+      this.referenceElement = referenceElement;
+      this.purifyOptions = purifyOptions;
+      this.blocks = [];
+      this.blockElements = [];
+      this.processedElements = [];
+    }
+    getDocument() {
+      return Document.fromJSON(this.blocks);
+    }
+
+    // HTML parsing
+
+    parse() {
+      try {
+        this.createHiddenContainer();
+        HTMLSanitizer.setHTML(this.containerElement, this.html, {
+          purifyOptions: this.purifyOptions
+        });
+        const walker = walkTree(this.containerElement, {
+          usingFilter: nodeFilter
+        });
+        while (walker.nextNode()) {
+          this.processNode(walker.currentNode);
+        }
+        return this.translateBlockElementMarginsToNewlines();
+      } finally {
+        this.removeHiddenContainer();
+      }
+    }
+    createHiddenContainer() {
+      if (this.referenceElement) {
+        this.containerElement = this.referenceElement.cloneNode(false);
+        this.containerElement.removeAttribute("id");
+        this.containerElement.setAttribute("data-trix-internal", "");
+        this.containerElement.style.display = "none";
+        return this.referenceElement.parentNode.insertBefore(this.containerElement, this.referenceElement.nextSibling);
+      } else {
+        this.containerElement = makeElement({
+          tagName: "div",
+          style: {
+            display: "none"
+          }
+        });
+        return getDocumentProperty("body").appendChild(this.containerElement);
+      }
+    }
+    removeHiddenContainer() {
+      return removeNode(this.containerElement);
+    }
+    processNode(node) {
+      switch (node.nodeType) {
+        case Node.TEXT_NODE:
+          if (!this.isInsignificantTextNode(node)) {
+            this.appendBlockForTextNode(node);
+            return this.processTextNode(node);
+          }
+          break;
+        case Node.ELEMENT_NODE:
+          this.appendBlockForElement(node);
+          return this.processElement(node);
+      }
+    }
+    appendBlockForTextNode(node) {
+      const element = node.parentNode;
+      if (element === this.currentBlockElement && this.isBlockElement(node.previousSibling)) {
+        return this.appendStringWithAttributes("\n");
+      } else if (element === this.containerElement || this.isBlockElement(element)) {
+        var _this$currentBlock;
+        const attributes = this.getBlockAttributes(element);
+        const htmlAttributes = this.getBlockHTMLAttributes(element);
+        if (!arraysAreEqual(attributes, (_this$currentBlock = this.currentBlock) === null || _this$currentBlock === void 0 ? void 0 : _this$currentBlock.attributes)) {
+          this.currentBlock = this.appendBlockForAttributesWithElement(attributes, element, htmlAttributes);
+          this.currentBlockElement = element;
+        }
+      }
+    }
+    appendBlockForElement(element) {
+      const elementIsBlockElement = this.isBlockElement(element);
+      const currentBlockContainsElement = elementContainsNode(this.currentBlockElement, element);
+      if (elementIsBlockElement && !this.isBlockElement(element.firstChild)) {
+        if (!this.isInsignificantTextNode(element.firstChild) || !this.isBlockElement(element.firstElementChild)) {
+          const attributes = this.getBlockAttributes(element);
+          const htmlAttributes = this.getBlockHTMLAttributes(element);
+          if (element.firstChild) {
+            if (!(currentBlockContainsElement && arraysAreEqual(attributes, this.currentBlock.attributes))) {
+              this.currentBlock = this.appendBlockForAttributesWithElement(attributes, element, htmlAttributes);
+              this.currentBlockElement = element;
+            } else {
+              return this.appendStringWithAttributes("\n");
+            }
+          }
+        }
+      } else if (this.currentBlockElement && !currentBlockContainsElement && !elementIsBlockElement) {
+        const parentBlockElement = this.findParentBlockElement(element);
+        if (parentBlockElement) {
+          return this.appendBlockForElement(parentBlockElement);
+        } else {
+          this.currentBlock = this.appendEmptyBlock();
+          this.currentBlockElement = null;
+        }
+      }
+    }
+    findParentBlockElement(element) {
+      let {
+        parentElement
+      } = element;
+      while (parentElement && parentElement !== this.containerElement) {
+        if (this.isBlockElement(parentElement) && this.blockElements.includes(parentElement)) {
+          return parentElement;
+        } else {
+          parentElement = parentElement.parentElement;
+        }
+      }
+      return null;
+    }
+    processTextNode(node) {
+      let string = node.data;
+      if (!elementCanDisplayPreformattedText(node.parentNode)) {
+        var _node$previousSibling;
+        string = squishBreakableWhitespace(string);
+        if (stringEndsWithWhitespace((_node$previousSibling = node.previousSibling) === null || _node$previousSibling === void 0 ? void 0 : _node$previousSibling.textContent)) {
+          string = leftTrimBreakableWhitespace(string);
+        }
+      }
+      return this.appendStringWithAttributes(string, this.getTextAttributes(node.parentNode));
+    }
+    processElement(element) {
+      let attributes;
+      if (nodeIsAttachmentElement(element)) {
+        attributes = parseTrixDataAttribute(element, "attachment");
+        if (Object.keys(attributes).length) {
+          const textAttributes = this.getTextAttributes(element);
+          this.appendAttachmentWithAttributes(attributes, textAttributes);
+          // We have everything we need so avoid processing inner nodes
+          element.innerHTML = "";
+        }
+        return this.processedElements.push(element);
+      } else {
+        switch (tagName(element)) {
+          case "br":
+            if (!this.isExtraBR(element) && !this.isBlockElement(element.nextSibling)) {
+              this.appendStringWithAttributes("\n", this.getTextAttributes(element));
+            }
+            return this.processedElements.push(element);
+          case "img":
+            attributes = {
+              url: element.getAttribute("src"),
+              contentType: "image"
+            };
+            const object = getImageDimensions(element);
+            for (const key in object) {
+              const value = object[key];
+              attributes[key] = value;
+            }
+            this.appendAttachmentWithAttributes(attributes, this.getTextAttributes(element));
+            return this.processedElements.push(element);
+          case "tr":
+            if (this.needsTableSeparator(element)) {
+              return this.appendStringWithAttributes(parser.tableRowSeparator);
+            }
+            break;
+          case "td":
+            if (this.needsTableSeparator(element)) {
+              return this.appendStringWithAttributes(parser.tableCellSeparator);
+            }
+            break;
+        }
+      }
+    }
+
+    // Document construction
+
+    appendBlockForAttributesWithElement(attributes, element) {
+      let htmlAttributes = arguments.length > 2 && arguments[2] !== undefined ? arguments[2] : {};
+      this.blockElements.push(element);
+      const block = blockForAttributes(attributes, htmlAttributes);
+      this.blocks.push(block);
+      return block;
+    }
+    appendEmptyBlock() {
+      return this.appendBlockForAttributesWithElement([], null);
+    }
+    appendStringWithAttributes(string, attributes) {
+      return this.appendPiece(pieceForString(string, attributes));
+    }
+    appendAttachmentWithAttributes(attachment, attributes) {
+      return this.appendPiece(pieceForAttachment(attachment, attributes));
+    }
+    appendPiece(piece) {
+      if (this.blocks.length === 0) {
+        this.appendEmptyBlock();
+      }
+      return this.blocks[this.blocks.length - 1].text.push(piece);
+    }
+    appendStringToTextAtIndex(string, index) {
+      const {
+        text
+      } = this.blocks[index];
+      const piece = text[text.length - 1];
+      if ((piece === null || piece === void 0 ? void 0 : piece.type) === "string") {
+        piece.string += string;
+      } else {
+        return text.push(pieceForString(string));
+      }
+    }
+    prependStringToTextAtIndex(string, index) {
+      const {
+        text
+      } = this.blocks[index];
+      const piece = text[0];
+      if ((piece === null || piece === void 0 ? void 0 : piece.type) === "string") {
+        piece.string = string + piece.string;
+      } else {
+        return text.unshift(pieceForString(string));
+      }
+    }
+
+    // Attribute parsing
+
+    getTextAttributes(element) {
+      let value;
+      const attributes = {};
+      for (const attribute in text_attributes) {
+        const configAttr = text_attributes[attribute];
+        if (configAttr.tagName && findClosestElementFromNode(element, {
+          matchingSelector: configAttr.tagName,
+          untilNode: this.containerElement
+        })) {
+          attributes[attribute] = true;
+        } else if (configAttr.parser) {
+          value = configAttr.parser(element);
+          if (value) {
+            let attributeInheritedFromBlock = false;
+            for (const blockElement of this.findBlockElementAncestors(element)) {
+              if (configAttr.parser(blockElement) === value) {
+                attributeInheritedFromBlock = true;
+                break;
+              }
+            }
+            if (!attributeInheritedFromBlock) {
+              attributes[attribute] = value;
+            }
+          }
+        } else if (configAttr.styleProperty) {
+          value = element.style[configAttr.styleProperty];
+          if (value) {
+            attributes[attribute] = value;
+          }
+        }
+      }
+      if (nodeIsAttachmentElement(element)) {
+        const object = parseTrixDataAttribute(element, "attributes");
+        for (const key in object) {
+          value = object[key];
+          attributes[key] = value;
+        }
+      }
+      return attributes;
+    }
+    getBlockAttributes(element) {
+      const attributes$1 = [];
+      while (element && element !== this.containerElement) {
+        for (const attribute in attributes) {
+          const attrConfig = attributes[attribute];
+          if (attrConfig.parse !== false) {
+            if (tagName(element) === attrConfig.tagName) {
+              var _attrConfig$test;
+              if ((_attrConfig$test = attrConfig.test) !== null && _attrConfig$test !== void 0 && _attrConfig$test.call(attrConfig, element) || !attrConfig.test) {
+                attributes$1.push(attribute);
+                if (attrConfig.listAttribute) {
+                  attributes$1.push(attrConfig.listAttribute);
+                }
+              }
+            }
+          }
+        }
+        element = element.parentNode;
+      }
+      return attributes$1.reverse();
+    }
+    getBlockHTMLAttributes(element) {
+      const attributes$1 = {};
+      const blockConfig = Object.values(attributes).find(settings => settings.tagName === tagName(element));
+      const allowedAttributes = (blockConfig === null || blockConfig === void 0 ? void 0 : blockConfig.htmlAttributes) || [];
+      allowedAttributes.forEach(attribute => {
+        if (element.hasAttribute(attribute)) {
+          attributes$1[attribute] = element.getAttribute(attribute);
+        }
+      });
+      return attributes$1;
+    }
+    findBlockElementAncestors(element) {
+      const ancestors = [];
+      while (element && element !== this.containerElement) {
+        const tag = tagName(element);
+        if (getBlockTagNames().includes(tag)) {
+          ancestors.push(element);
+        }
+        element = element.parentNode;
+      }
+      return ancestors;
+    }
+
+    // Element inspection
+
+    isBlockElement(element) {
+      if ((element === null || element === void 0 ? void 0 : element.nodeType) !== Node.ELEMENT_NODE) return;
+      if (nodeIsAttachmentElement(element)) return;
+      if (findClosestElementFromNode(element, {
+        matchingSelector: "td",
+        untilNode: this.containerElement
+      })) return;
+      return getBlockTagNames().includes(tagName(element)) || window.getComputedStyle(element).display === "block";
+    }
+    isInsignificantTextNode(node) {
+      if ((node === null || node === void 0 ? void 0 : node.nodeType) !== Node.TEXT_NODE) return;
+      if (!stringIsAllBreakableWhitespace(node.data)) return;
+      const {
+        parentNode,
+        previousSibling,
+        nextSibling
+      } = node;
+      if (nodeEndsWithNonWhitespace(parentNode.previousSibling) && !this.isBlockElement(parentNode.previousSibling)) return;
+      if (elementCanDisplayPreformattedText(parentNode)) return;
+      return !previousSibling || this.isBlockElement(previousSibling) || !nextSibling || this.isBlockElement(nextSibling);
+    }
+    isExtraBR(element) {
+      return tagName(element) === "br" && this.isBlockElement(element.parentNode) && element.parentNode.lastChild === element;
+    }
+    needsTableSeparator(element) {
+      if (parser.removeBlankTableCells) {
+        var _element$previousSibl;
+        const content = (_element$previousSibl = element.previousSibling) === null || _element$previousSibl === void 0 ? void 0 : _element$previousSibl.textContent;
+        return content && /\S/.test(content);
+      } else {
+        return element.previousSibling;
+      }
+    }
+
+    // Margin translation
+
+    translateBlockElementMarginsToNewlines() {
+      const defaultMargin = this.getMarginOfDefaultBlockElement();
+      for (let index = 0; index < this.blocks.length; index++) {
+        const margin = this.getMarginOfBlockElementAtIndex(index);
+        if (margin) {
+          if (margin.top > defaultMargin.top * 2) {
+            this.prependStringToTextAtIndex("\n", index);
+          }
+          if (margin.bottom > defaultMargin.bottom * 2) {
+            this.appendStringToTextAtIndex("\n", index);
+          }
+        }
+      }
+    }
+    getMarginOfBlockElementAtIndex(index) {
+      const element = this.blockElements[index];
+      if (element) {
+        if (element.textContent) {
+          if (!getBlockTagNames().includes(tagName(element)) && !this.processedElements.includes(element)) {
+            return getBlockElementMargin(element);
+          }
+        }
+      }
+    }
+    getMarginOfDefaultBlockElement() {
+      const element = makeElement(attributes.default.tagName);
+      this.containerElement.appendChild(element);
+      return getBlockElementMargin(element);
+    }
+  }
+
+  // Helpers
+
+  const elementCanDisplayPreformattedText = function (element) {
+    const {
+      whiteSpace
+    } = window.getComputedStyle(element);
+    return ["pre", "pre-wrap", "pre-line"].includes(whiteSpace);
+  };
+  const nodeEndsWithNonWhitespace = node => node && !stringEndsWithWhitespace(node.textContent);
+  const getBlockElementMargin = function (element) {
+    const style = window.getComputedStyle(element);
+    if (style.display === "block") {
+      return {
+        top: parseInt(style.marginTop),
+        bottom: parseInt(style.marginBottom)
+      };
+    }
+  };
+  const nodeFilter = function (node) {
+    if (tagName(node) === "style") {
+      return NodeFilter.FILTER_REJECT;
+    } else {
+      return NodeFilter.FILTER_ACCEPT;
+    }
+  };
+
+  // Whitespace
+
+  const leftTrimBreakableWhitespace = string => string.replace(new RegExp("^".concat(breakableWhitespacePattern.source, "+")), "");
+  const stringIsAllBreakableWhitespace = string => new RegExp("^".concat(breakableWhitespacePattern.source, "*$")).test(string);
+  const stringEndsWithWhitespace = string => /\s$/.test(string);
+
+  /* eslint-disable
+      no-empty,
+  */
+  const unserializableElementSelector = "[data-trix-serialize=false]";
+  const unserializableAttributeNames = ["contenteditable", "data-trix-id", "data-trix-store-key", "data-trix-mutable", "data-trix-placeholder", "tabindex"];
+  const serializedAttributesAttribute = "data-trix-serialized-attributes";
+  const serializedAttributesSelector = "[".concat(serializedAttributesAttribute, "]");
+  const serializers = {
+    "application/json": function (serializable) {
+      let document;
+      if (serializable instanceof Document) {
+        document = serializable;
+      } else if (serializable instanceof HTMLElement) {
+        document = HTMLParser.parse(serializable.innerHTML).getDocument();
+      } else {
+        throw new Error("unserializable object");
+      }
+      return document.toSerializableDocument().toJSONString();
+    },
+    "text/html": function (serializable) {
+      let element;
+      if (serializable instanceof Document) {
+        element = DocumentView.render(serializable);
+      } else if (serializable instanceof HTMLElement) {
+        element = serializable.cloneNode(true);
+      } else {
+        throw new Error("unserializable object");
+      }
+
+      // Remove unserializable elements
+      Array.from(element.querySelectorAll(unserializableElementSelector)).forEach(el => {
+        removeNode(el);
+      });
+
+      // Remove unserializable attributes
+      unserializableAttributeNames.forEach(attribute => {
+        Array.from(element.querySelectorAll("[".concat(attribute, "]"))).forEach(el => {
+          el.removeAttribute(attribute);
+        });
+      });
+
+      // Rewrite elements with serialized attribute overrides
+      const attributeIsAllowed = HTMLSanitizer.createAttributeValidator();
+      Array.from(element.querySelectorAll(serializedAttributesSelector)).forEach(el => {
+        try {
+          const attributes = JSON.parse(el.getAttribute(serializedAttributesAttribute));
+          el.removeAttribute(serializedAttributesAttribute);
+          for (const name in attributes) {
+            const value = String(attributes[name]);
+            if (attributeIsAllowed(el, name, value)) {
+              el.setAttribute(name, value);
+            }
+          }
+        } catch (error) {}
+      });
+
+      // Strip Trix's block boundary markers structurally, as comment nodes. A
+      // string replace over serialized HTML cannot tell Trix's own <!--block-->
+      // comment nodes from the identical byte sequence sitting in a text node
+      // (e.g. inside a raw-text <style> element), where removing it corrupts
+      // benign content and can fuse inert text into real markup.
+      const walker = callDocumentMethodOn(element.ownerDocument, "createTreeWalker", element, NodeFilter.SHOW_COMMENT);
+      const markers = [];
+      while (walker.nextNode()) {
+        if (walker.currentNode.data === "block") {
+          markers.push(walker.currentNode);
+        }
+      }
+      markers.forEach(node => node.remove());
+      return element.innerHTML;
+    }
+  };
+  const deserializers = {
+    "application/json": function (string) {
+      return Document.fromJSONString(string);
+    },
+    "text/html": function (string) {
+      return HTMLParser.parse(string).getDocument();
+    }
+  };
+  const serializeToContentType = function (serializable, contentType) {
+    const serializer = serializers[contentType];
+    if (serializer) {
+      return serializer(serializable);
+    } else {
+      throw new Error("unknown content type: ".concat(contentType));
+    }
+  };
+  const deserializeFromContentType = function (string, contentType) {
+    const deserializer = deserializers[contentType];
+    if (deserializer) {
+      return deserializer(string);
+    } else {
+      throw new Error("unknown content type: ".concat(contentType));
+    }
+  };
+
+  var core = /*#__PURE__*/Object.freeze({
+    __proto__: null
+  });
+
+  class ManagedAttachment extends BasicObject {
+    constructor(attachmentManager, attachment) {
+      super(...arguments);
+      this.attachmentManager = attachmentManager;
+      this.attachment = attachment;
+      this.id = this.attachment.id;
+      this.file = this.attachment.file;
+    }
+    remove() {
+      return this.attachmentManager.requestRemovalOfAttachment(this.attachment);
+    }
+  }
+  ManagedAttachment.proxyMethod("attachment.getAttribute");
+  ManagedAttachment.proxyMethod("attachment.hasAttribute");
+  ManagedAttachment.proxyMethod("attachment.setAttribute");
+  ManagedAttachment.proxyMethod("attachment.getAttributes");
+  ManagedAttachment.proxyMethod("attachment.setAttributes");
+  ManagedAttachment.proxyMethod("attachment.isPending");
+  ManagedAttachment.proxyMethod("attachment.isPreviewable");
+  ManagedAttachment.proxyMethod("attachment.getURL");
+  ManagedAttachment.proxyMethod("attachment.getPreviewURL");
+  ManagedAttachment.proxyMethod("attachment.setPreviewURL");
+  ManagedAttachment.proxyMethod("attachment.getHref");
+  ManagedAttachment.proxyMethod("attachment.getFilename");
+  ManagedAttachment.proxyMethod("attachment.getFilesize");
+  ManagedAttachment.proxyMethod("attachment.getFormattedFilesize");
+  ManagedAttachment.proxyMethod("attachment.getExtension");
+  ManagedAttachment.proxyMethod("attachment.getContentType");
+  ManagedAttachment.proxyMethod("attachment.getFile");
+  ManagedAttachment.proxyMethod("attachment.setFile");
+  ManagedAttachment.proxyMethod("attachment.releaseFile");
+  ManagedAttachment.proxyMethod("attachment.getUploadProgress");
+  ManagedAttachment.proxyMethod("attachment.setUploadProgress");
+
+  class AttachmentManager extends BasicObject {
+    constructor() {
+      let attachments = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : [];
+      super(...arguments);
+      this.managedAttachments = {};
+      Array.from(attachments).forEach(attachment => {
+        this.manageAttachment(attachment);
+      });
+    }
+    getAttachments() {
+      const result = [];
+      for (const id in this.managedAttachments) {
+        const attachment = this.managedAttachments[id];
+        result.push(attachment);
+      }
+      return result;
+    }
+    manageAttachment(attachment) {
+      if (!this.managedAttachments[attachment.id]) {
+        this.managedAttachments[attachment.id] = new ManagedAttachment(this, attachment);
+      }
+      return this.managedAttachments[attachment.id];
+    }
+    attachmentIsManaged(attachment) {
+      return attachment.id in this.managedAttachments;
+    }
+    requestRemovalOfAttachment(attachment) {
+      if (this.attachmentIsManaged(attachment)) {
+        var _this$delegate, _this$delegate$attach;
+        return (_this$delegate = this.delegate) === null || _this$delegate === void 0 || (_this$delegate$attach = _this$delegate.attachmentManagerDidRequestRemovalOfAttachment) === null || _this$delegate$attach === void 0 ? void 0 : _this$delegate$attach.call(_this$delegate, attachment);
+      }
+    }
+    unmanageAttachment(attachment) {
+      const managedAttachment = this.managedAttachments[attachment.id];
+      delete this.managedAttachments[attachment.id];
+      return managedAttachment;
+    }
+  }
+
+  class LineBreakInsertion {
+    constructor(composition) {
+      this.composition = composition;
+      this.document = this.composition.document;
+      const selectedRange = this.composition.getSelectedRange();
+      this.startPosition = selectedRange[0];
+      this.endPosition = selectedRange[1];
+      this.startLocation = this.document.locationFromPosition(this.startPosition);
+      this.endLocation = this.document.locationFromPosition(this.endPosition);
+      this.block = this.document.getBlockAtIndex(this.endLocation.index);
+      this.breaksOnReturn = this.block.breaksOnReturn();
+      this.previousCharacter = this.block.text.getStringAtPosition(this.endLocation.offset - 1);
+      this.nextCharacter = this.block.text.getStringAtPosition(this.endLocation.offset);
+    }
+    shouldInsertBlockBreak() {
+      if (this.block.hasAttributes() && this.block.isListItem() && !this.block.isEmpty()) {
+        return this.startLocation.offset !== 0;
+      } else {
+        return this.breaksOnReturn && this.nextCharacter !== "\n";
+      }
+    }
+    shouldBreakFormattedBlock() {
+      return this.block.hasAttributes() && !this.block.isListItem() && (this.breaksOnReturn && this.nextCharacter === "\n" || this.previousCharacter === "\n");
+    }
+    shouldDecreaseListLevel() {
+      return this.block.hasAttributes() && this.block.isListItem() && this.block.isEmpty();
+    }
+    shouldPrependListItem() {
+      return this.block.isListItem() && this.startLocation.offset === 0 && !this.block.isEmpty();
+    }
+    shouldRemoveLastBlockAttribute() {
+      return this.block.hasAttributes() && !this.block.isListItem() && this.block.isEmpty();
+    }
+  }
+
+  const PLACEHOLDER = " ";
+  class Composition extends BasicObject {
+    constructor() {
+      super(...arguments);
+      this.document = new Document();
+      this.attachments = [];
+      this.currentAttributes = {};
+      this.revision = 0;
+    }
+    setDocument(document) {
+      if (!document.isEqualTo(this.document)) {
+        var _this$delegate, _this$delegate$compos;
+        this.document = document;
+        this.refreshAttachments();
+        this.revision++;
+        return (_this$delegate = this.delegate) === null || _this$delegate === void 0 || (_this$delegate$compos = _this$delegate.compositionDidChangeDocument) === null || _this$delegate$compos === void 0 ? void 0 : _this$delegate$compos.call(_this$delegate, document);
+      }
+    }
+
+    // Snapshots
+
+    getSnapshot() {
+      return {
+        document: this.document,
+        selectedRange: this.getSelectedRange()
+      };
+    }
+    loadSnapshot(_ref) {
+      var _this$delegate2, _this$delegate2$compo, _this$delegate3, _this$delegate3$compo;
+      let {
+        document,
+        selectedRange
+      } = _ref;
+      (_this$delegate2 = this.delegate) === null || _this$delegate2 === void 0 || (_this$delegate2$compo = _this$delegate2.compositionWillLoadSnapshot) === null || _this$delegate2$compo === void 0 || _this$delegate2$compo.call(_this$delegate2);
+      this.setDocument(document != null ? document : new Document());
+      this.setSelection(selectedRange != null ? selectedRange : [0, 0]);
+      return (_this$delegate3 = this.delegate) === null || _this$delegate3 === void 0 || (_this$delegate3$compo = _this$delegate3.compositionDidLoadSnapshot) === null || _this$delegate3$compo === void 0 ? void 0 : _this$delegate3$compo.call(_this$delegate3);
+    }
+
+    // Responder protocol
+
+    insertText(text) {
+      let {
+        updatePosition
+      } = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {
+        updatePosition: true
+      };
+      const selectedRange = this.getSelectedRange();
+      this.setDocument(this.document.insertTextAtRange(text, selectedRange));
+      const startPosition = selectedRange[0];
+      const endPosition = startPosition + text.getLength();
+      if (updatePosition) {
+        this.setSelection(endPosition);
+      }
+      return this.notifyDelegateOfInsertionAtRange([startPosition, endPosition]);
+    }
+    insertBlock() {
+      let block = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : new Block();
+      const document = new Document([block]);
+      return this.insertDocument(document);
+    }
+    insertDocument() {
+      let document = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : new Document();
+      const selectedRange = this.getSelectedRange();
+      this.setDocument(this.document.insertDocumentAtRange(document, selectedRange));
+      const startPosition = selectedRange[0];
+      const endPosition = startPosition + document.getLength();
+      this.setSelection(endPosition);
+      return this.notifyDelegateOfInsertionAtRange([startPosition, endPosition]);
+    }
+    insertString(string, options) {
+      const attributes = this.getCurrentTextAttributes();
+      const text = Text.textForStringWithAttributes(string, attributes);
+      return this.insertText(text, options);
+    }
+    insertBlockBreak() {
+      const selectedRange = this.getSelectedRange();
+      this.setDocument(this.document.insertBlockBreakAtRange(selectedRange));
+      const startPosition = selectedRange[0];
+      const endPosition = startPosition + 1;
+      this.setSelection(endPosition);
+      return this.notifyDelegateOfInsertionAtRange([startPosition, endPosition]);
+    }
+    insertLineBreak() {
+      const insertion = new LineBreakInsertion(this);
+      if (insertion.shouldDecreaseListLevel()) {
+        this.decreaseListLevel();
+        return this.setSelection(insertion.startPosition);
+      } else if (insertion.shouldPrependListItem()) {
+        const document = new Document([insertion.block.copyWithoutText()]);
+        return this.insertDocument(document);
+      } else if (insertion.shouldInsertBlockBreak()) {
+        return this.insertBlockBreak();
+      } else if (insertion.shouldRemoveLastBlockAttribute()) {
+        return this.removeLastBlockAttribute();
+      } else if (insertion.shouldBreakFormattedBlock()) {
+        return this.breakFormattedBlock(insertion);
+      } else {
+        return this.insertString("\n");
+      }
+    }
+    insertHTML(html) {
+      const document = HTMLParser.parse(html, {
+        purifyOptions: {
+          SAFE_FOR_XML: true
+        }
+      }).getDocument();
+      const selectedRange = this.getSelectedRange();
+      this.setDocument(this.document.mergeDocumentAtRange(document, selectedRange));
+      const startPosition = selectedRange[0];
+      const endPosition = startPosition + document.getLength() - 1;
+      this.setSelection(endPosition);
+      return this.notifyDelegateOfInsertionAtRange([startPosition, endPosition]);
+    }
+    replaceHTML(html) {
+      const document = HTMLParser.parse(html).getDocument().copyUsingObjectsFromDocument(this.document);
+      const locationRange = this.getLocationRange({
+        strict: false
+      });
+      const selectedRange = this.document.rangeFromLocationRange(locationRange);
+      this.setDocument(document);
+      return this.setSelection(selectedRange);
+    }
+    insertFile(file) {
+      return this.insertFiles([file]);
+    }
+    insertFiles(files) {
+      const attachments = [];
+      Array.from(files).forEach(file => {
+        var _this$delegate4;
+        if ((_this$delegate4 = this.delegate) !== null && _this$delegate4 !== void 0 && _this$delegate4.compositionShouldAcceptFile(file)) {
+          const attachment = Attachment.attachmentForFile(file);
+          attachments.push(attachment);
+        }
+      });
+      return this.insertAttachments(attachments);
+    }
+    insertAttachment(attachment) {
+      return this.insertAttachments([attachment]);
+    }
+    insertAttachments(attachments$1) {
+      let text = new Text();
+      Array.from(attachments$1).forEach(attachment => {
+        var _config$attachments$t;
+        const type = attachment.getType();
+        const presentation = (_config$attachments$t = attachments[type]) === null || _config$attachments$t === void 0 ? void 0 : _config$attachments$t.presentation;
+        const attributes = this.getCurrentTextAttributes();
+        if (presentation) {
+          attributes.presentation = presentation;
+        }
+        const attachmentText = Text.textForAttachmentWithAttributes(attachment, attributes);
+        text = text.appendText(attachmentText);
+      });
+      return this.insertText(text);
+    }
+    shouldManageDeletingInDirection(direction) {
+      const locationRange = this.getLocationRange();
+      if (rangeIsCollapsed(locationRange)) {
+        if (direction === "backward" && locationRange[0].offset === 0) {
+          return true;
+        }
+        if (this.shouldManageMovingCursorInDirection(direction)) {
+          return true;
+        }
+      } else {
+        if (locationRange[0].index !== locationRange[1].index) {
+          return true;
+        }
+      }
+      return false;
+    }
+    deleteInDirection(direction) {
+      let {
+        length
+      } = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+      let attachment, deletingIntoPreviousBlock, selectionSpansBlocks;
+      const locationRange = this.getLocationRange();
+      let range = this.getSelectedRange();
+      const selectionIsCollapsed = rangeIsCollapsed(range);
+      if (selectionIsCollapsed) {
+        deletingIntoPreviousBlock = direction === "backward" && locationRange[0].offset === 0;
+      } else {
+        selectionSpansBlocks = locationRange[0].index !== locationRange[1].index;
+      }
+      if (deletingIntoPreviousBlock) {
+        if (this.canDecreaseBlockAttributeLevel()) {
+          const block = this.getBlock();
+          if (block.isListItem()) {
+            this.decreaseListLevel();
+          } else {
+            this.decreaseBlockAttributeLevel();
+          }
+          this.setSelection(range[0]);
+          if (block.isEmpty()) {
+            return false;
+          }
+        }
+      }
+      if (selectionIsCollapsed) {
+        range = this.getExpandedRangeInDirection(direction, {
+          length
+        });
+        if (direction === "backward") {
+          attachment = this.getAttachmentAtRange(range);
+        }
+      }
+      if (attachment) {
+        this.editAttachment(attachment);
+        return false;
+      } else {
+        this.setDocument(this.document.removeTextAtRange(range));
+        this.setSelection(range[0]);
+        if (deletingIntoPreviousBlock || selectionSpansBlocks) {
+          return false;
+        }
+      }
+    }
+    moveTextFromRange(range) {
+      const [position] = Array.from(this.getSelectedRange());
+      this.setDocument(this.document.moveTextFromRangeToPosition(range, position));
+      return this.setSelection(position);
+    }
+    removeAttachment(attachment) {
+      const range = this.document.getRangeOfAttachment(attachment);
+      if (range) {
+        this.stopEditingAttachment();
+        this.setDocument(this.document.removeTextAtRange(range));
+        return this.setSelection(range[0]);
+      }
+    }
+    removeLastBlockAttribute() {
+      const [startPosition, endPosition] = Array.from(this.getSelectedRange());
+      const block = this.document.getBlockAtPosition(endPosition);
+      this.removeCurrentAttribute(block.getLastAttribute());
+      return this.setSelection(startPosition);
+    }
+    insertPlaceholder() {
+      this.placeholderPosition = this.getPosition();
+      return this.insertString(PLACEHOLDER);
+    }
+    selectPlaceholder() {
+      if (this.placeholderPosition != null) {
+        this.setSelectedRange([this.placeholderPosition, this.placeholderPosition + PLACEHOLDER.length]);
+        return this.getSelectedRange();
+      }
+    }
+    forgetPlaceholder() {
+      this.placeholderPosition = null;
+    }
+
+    // Current attributes
+
+    hasCurrentAttribute(attributeName) {
+      const value = this.currentAttributes[attributeName];
+      return value != null && value !== false;
+    }
+    toggleCurrentAttribute(attributeName) {
+      const value = !this.currentAttributes[attributeName];
+      if (value) {
+        return this.setCurrentAttribute(attributeName, value);
+      } else {
+        return this.removeCurrentAttribute(attributeName);
+      }
+    }
+    canSetCurrentAttribute(attributeName) {
+      if (getBlockConfig(attributeName)) {
+        return this.canSetCurrentBlockAttribute(attributeName);
+      } else {
+        return this.canSetCurrentTextAttribute(attributeName);
+      }
+    }
+    canSetCurrentTextAttribute(attributeName) {
+      const document = this.getSelectedDocument();
+      if (!document) return;
+      for (const attachment of Array.from(document.getAttachments())) {
+        if (!attachment.hasContent()) {
+          return false;
+        }
+      }
+      return true;
+    }
+    canSetCurrentBlockAttribute(attributeName) {
+      const block = this.getBlock();
+      if (!block) return;
+      return !block.isTerminalBlock();
+    }
+    setCurrentAttribute(attributeName, value) {
+      if (getBlockConfig(attributeName)) {
+        return this.setBlockAttribute(attributeName, value);
+      } else {
+        this.setTextAttribute(attributeName, value);
+        this.currentAttributes[attributeName] = value;
+        return this.notifyDelegateOfCurrentAttributesChange();
+      }
+    }
+    setHTMLAtributeAtPosition(position, attributeName, value) {
+      var _getBlockConfig;
+      const block = this.document.getBlockAtPosition(position);
+      const allowedHTMLAttributes = (_getBlockConfig = getBlockConfig(block.getLastAttribute())) === null || _getBlockConfig === void 0 ? void 0 : _getBlockConfig.htmlAttributes;
+      if (block && allowedHTMLAttributes !== null && allowedHTMLAttributes !== void 0 && allowedHTMLAttributes.includes(attributeName)) {
+        const newDocument = this.document.setHTMLAttributeAtPosition(position, attributeName, value);
+        this.setDocument(newDocument);
+      }
+    }
+    setTextAttribute(attributeName, value) {
+      const selectedRange = this.getSelectedRange();
+      if (!selectedRange) return;
+      const [startPosition, endPosition] = Array.from(selectedRange);
+      if (startPosition === endPosition) {
+        if (attributeName === "href") {
+          const text = Text.textForStringWithAttributes(value, {
+            href: value
+          });
+          return this.insertText(text);
+        }
+      } else {
+        return this.setDocument(this.document.addAttributeAtRange(attributeName, value, selectedRange));
+      }
+    }
+    setBlockAttribute(attributeName, value) {
+      const selectedRange = this.getSelectedRange();
+      if (this.canSetCurrentAttribute(attributeName)) {
+        this.setDocument(this.document.applyBlockAttributeAtRange(attributeName, value, selectedRange));
+        return this.setSelection(selectedRange);
+      }
+    }
+    removeCurrentAttribute(attributeName) {
+      if (getBlockConfig(attributeName)) {
+        this.removeBlockAttribute(attributeName);
+        return this.updateCurrentAttributes();
+      } else {
+        this.removeTextAttribute(attributeName);
+        delete this.currentAttributes[attributeName];
+        return this.notifyDelegateOfCurrentAttributesChange();
+      }
+    }
+    removeTextAttribute(attributeName) {
+      const selectedRange = this.getSelectedRange();
+      if (!selectedRange) return;
+      return this.setDocument(this.document.removeAttributeAtRange(attributeName, selectedRange));
+    }
+    removeBlockAttribute(attributeName) {
+      const selectedRange = this.getSelectedRange();
+      if (!selectedRange) return;
+      return this.setDocument(this.document.removeAttributeAtRange(attributeName, selectedRange));
+    }
+    canDecreaseNestingLevel() {
+      var _this$getBlock;
+      return ((_this$getBlock = this.getBlock()) === null || _this$getBlock === void 0 ? void 0 : _this$getBlock.getNestingLevel()) > 0;
+    }
+    canIncreaseNestingLevel() {
+      var _getBlockConfig2;
+      const block = this.getBlock();
+      if (!block) return;
+      if ((_getBlockConfig2 = getBlockConfig(block.getLastNestableAttribute())) !== null && _getBlockConfig2 !== void 0 && _getBlockConfig2.listAttribute) {
+        const previousBlock = this.getPreviousBlock();
+        if (previousBlock) {
+          return arrayStartsWith(previousBlock.getListItemAttributes(), block.getListItemAttributes());
+        }
+      } else {
+        return block.getNestingLevel() > 0;
+      }
+    }
+    decreaseNestingLevel() {
+      const block = this.getBlock();
+      if (!block) return;
+      return this.setDocument(this.document.replaceBlock(block, block.decreaseNestingLevel()));
+    }
+    increaseNestingLevel() {
+      const block = this.getBlock();
+      if (!block) return;
+      return this.setDocument(this.document.replaceBlock(block, block.increaseNestingLevel()));
+    }
+    canDecreaseBlockAttributeLevel() {
+      var _this$getBlock2;
+      return ((_this$getBlock2 = this.getBlock()) === null || _this$getBlock2 === void 0 ? void 0 : _this$getBlock2.getAttributeLevel()) > 0;
+    }
+    decreaseBlockAttributeLevel() {
+      var _this$getBlock3;
+      const attribute = (_this$getBlock3 = this.getBlock()) === null || _this$getBlock3 === void 0 ? void 0 : _this$getBlock3.getLastAttribute();
+      if (attribute) {
+        return this.removeCurrentAttribute(attribute);
+      }
+    }
+    decreaseListLevel() {
+      let [startPosition] = Array.from(this.getSelectedRange());
+      const {
+        index
+      } = this.document.locationFromPosition(startPosition);
+      let endIndex = index;
+      const attributeLevel = this.getBlock().getAttributeLevel();
+      let block = this.document.getBlockAtIndex(endIndex + 1);
+      while (block) {
+        if (!block.isListItem() || block.getAttributeLevel() <= attributeLevel) {
+          break;
+        }
+        endIndex++;
+        block = this.document.getBlockAtIndex(endIndex + 1);
+      }
+      startPosition = this.document.positionFromLocation({
+        index,
+        offset: 0
+      });
+      const endPosition = this.document.positionFromLocation({
+        index: endIndex,
+        offset: 0
+      });
+      return this.setDocument(this.document.removeLastListAttributeAtRange([startPosition, endPosition]));
+    }
+    updateCurrentAttributes() {
+      const selectedRange = this.getSelectedRange({
+        ignoreLock: true
+      });
+      if (selectedRange) {
+        const currentAttributes = this.document.getCommonAttributesAtRange(selectedRange);
+        Array.from(getAllAttributeNames()).forEach(attributeName => {
+          if (!currentAttributes[attributeName]) {
+            if (!this.canSetCurrentAttribute(attributeName)) {
+              currentAttributes[attributeName] = false;
+            }
+          }
+        });
+        if (!objectsAreEqual(currentAttributes, this.currentAttributes)) {
+          this.currentAttributes = currentAttributes;
+          return this.notifyDelegateOfCurrentAttributesChange();
+        }
+      }
+    }
+    getCurrentAttributes() {
+      return extend.call({}, this.currentAttributes);
+    }
+    getCurrentTextAttributes() {
+      const attributes = {};
+      for (const key in this.currentAttributes) {
+        const value = this.currentAttributes[key];
+        if (value !== false) {
+          if (getTextConfig(key)) {
+            attributes[key] = value;
+          }
+        }
+      }
+      return attributes;
+    }
+
+    // Selection freezing
+
+    freezeSelection() {
+      return this.setCurrentAttribute("frozen", true);
+    }
+    thawSelection() {
+      return this.removeCurrentAttribute("frozen");
+    }
+    hasFrozenSelection() {
+      return this.hasCurrentAttribute("frozen");
+    }
+    setSelection(selectedRange) {
+      var _this$delegate5;
+      const locationRange = this.document.locationRangeFromRange(selectedRange);
+      return (_this$delegate5 = this.delegate) === null || _this$delegate5 === void 0 ? void 0 : _this$delegate5.compositionDidRequestChangingSelectionToLocationRange(locationRange);
+    }
+    getSelectedRange() {
+      const locationRange = this.getLocationRange();
+      if (locationRange) {
+        return this.document.rangeFromLocationRange(locationRange);
+      }
+    }
+    setSelectedRange(selectedRange) {
+      const locationRange = this.document.locationRangeFromRange(selectedRange);
+      return this.getSelectionManager().setLocationRange(locationRange);
+    }
+    getPosition() {
+      const locationRange = this.getLocationRange();
+      if (locationRange) {
+        return this.document.positionFromLocation(locationRange[0]);
+      }
+    }
+    getLocationRange(options) {
+      if (this.targetLocationRange) {
+        return this.targetLocationRange;
+      } else {
+        return this.getSelectionManager().getLocationRange(options) || normalizeRange({
+          index: 0,
+          offset: 0
+        });
+      }
+    }
+    withTargetLocationRange(locationRange, fn) {
+      let result;
+      this.targetLocationRange = locationRange;
+      try {
+        result = fn();
+      } finally {
+        this.targetLocationRange = null;
+      }
+      return result;
+    }
+    withTargetRange(range, fn) {
+      const locationRange = this.document.locationRangeFromRange(range);
+      return this.withTargetLocationRange(locationRange, fn);
+    }
+    withTargetDOMRange(domRange, fn) {
+      const locationRange = this.createLocationRangeFromDOMRange(domRange, {
+        strict: false
+      });
+      return this.withTargetLocationRange(locationRange, fn);
+    }
+    getExpandedRangeInDirection(direction) {
+      let {
+        length
+      } = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+      let [startPosition, endPosition] = Array.from(this.getSelectedRange());
+      if (direction === "backward") {
+        if (length) {
+          startPosition -= length;
+        } else {
+          startPosition = this.translateUTF16PositionFromOffset(startPosition, -1);
+        }
+      } else {
+        if (length) {
+          endPosition += length;
+        } else {
+          endPosition = this.translateUTF16PositionFromOffset(endPosition, 1);
+        }
+      }
+      return normalizeRange([startPosition, endPosition]);
+    }
+    shouldManageMovingCursorInDirection(direction) {
+      if (this.editingAttachment) {
+        return true;
+      }
+      const range = this.getExpandedRangeInDirection(direction);
+      return this.getAttachmentAtRange(range) != null;
+    }
+    moveCursorInDirection(direction) {
+      let canEditAttachment, range;
+      if (this.editingAttachment) {
+        range = this.document.getRangeOfAttachment(this.editingAttachment);
+      } else {
+        const selectedRange = this.getSelectedRange();
+        range = this.getExpandedRangeInDirection(direction);
+        canEditAttachment = !rangesAreEqual(selectedRange, range);
+      }
+      if (direction === "backward") {
+        this.setSelectedRange(range[0]);
+      } else {
+        this.setSelectedRange(range[1]);
+      }
+      if (canEditAttachment) {
+        const attachment = this.getAttachmentAtRange(range);
+        if (attachment) {
+          return this.editAttachment(attachment);
+        }
+      }
+    }
+    expandSelectionInDirection(direction) {
+      let {
+        length
+      } = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+      const range = this.getExpandedRangeInDirection(direction, {
+        length
+      });
+      return this.setSelectedRange(range);
+    }
+    expandSelectionForEditing() {
+      if (this.hasCurrentAttribute("href")) {
+        return this.expandSelectionAroundCommonAttribute("href");
+      }
+    }
+    expandSelectionAroundCommonAttribute(attributeName) {
+      const position = this.getPosition();
+      const range = this.document.getRangeOfCommonAttributeAtPosition(attributeName, position);
+      return this.setSelectedRange(range);
+    }
+    selectionContainsAttachments() {
+      var _this$getSelectedAtta;
+      return ((_this$getSelectedAtta = this.getSelectedAttachments()) === null || _this$getSelectedAtta === void 0 ? void 0 : _this$getSelectedAtta.length) > 0;
+    }
+    selectionIsInCursorTarget() {
+      return this.editingAttachment || this.positionIsCursorTarget(this.getPosition());
+    }
+    positionIsCursorTarget(position) {
+      const location = this.document.locationFromPosition(position);
+      if (location) {
+        return this.locationIsCursorTarget(location);
+      }
+    }
+    positionIsBlockBreak(position) {
+      var _this$document$getPie;
+      return (_this$document$getPie = this.document.getPieceAtPosition(position)) === null || _this$document$getPie === void 0 ? void 0 : _this$document$getPie.isBlockBreak();
+    }
+    getSelectedDocument() {
+      const selectedRange = this.getSelectedRange();
+      if (selectedRange) {
+        return this.document.getDocumentAtRange(selectedRange);
+      }
+    }
+    getSelectedAttachments() {
+      var _this$getSelectedDocu;
+      return (_this$getSelectedDocu = this.getSelectedDocument()) === null || _this$getSelectedDocu === void 0 ? void 0 : _this$getSelectedDocu.getAttachments();
+    }
+
+    // Attachments
+
+    getAttachments() {
+      return this.attachments.slice(0);
+    }
+    refreshAttachments() {
+      const attachments = this.document.getAttachments();
+      const {
+        added,
+        removed
+      } = summarizeArrayChange(this.attachments, attachments);
+      this.attachments = attachments;
+      Array.from(removed).forEach(attachment => {
+        var _this$delegate6, _this$delegate6$compo;
+        attachment.delegate = null;
+        (_this$delegate6 = this.delegate) === null || _this$delegate6 === void 0 || (_this$delegate6$compo = _this$delegate6.compositionDidRemoveAttachment) === null || _this$delegate6$compo === void 0 || _this$delegate6$compo.call(_this$delegate6, attachment);
+      });
+      return (() => {
+        const result = [];
+        Array.from(added).forEach(attachment => {
+          var _this$delegate7, _this$delegate7$compo;
+          attachment.delegate = this;
+          result.push((_this$delegate7 = this.delegate) === null || _this$delegate7 === void 0 || (_this$delegate7$compo = _this$delegate7.compositionDidAddAttachment) === null || _this$delegate7$compo === void 0 ? void 0 : _this$delegate7$compo.call(_this$delegate7, attachment));
+        });
+        return result;
+      })();
+    }
+
+    // Attachment delegate
+
+    attachmentDidChangeAttributes(attachment) {
+      var _this$delegate8, _this$delegate8$compo;
+      this.revision++;
+      return (_this$delegate8 = this.delegate) === null || _this$delegate8 === void 0 || (_this$delegate8$compo = _this$delegate8.compositionDidEditAttachment) === null || _this$delegate8$compo === void 0 ? void 0 : _this$delegate8$compo.call(_this$delegate8, attachment);
+    }
+    attachmentDidChangePreviewURL(attachment) {
+      var _this$delegate9, _this$delegate9$compo;
+      this.revision++;
+      return (_this$delegate9 = this.delegate) === null || _this$delegate9 === void 0 || (_this$delegate9$compo = _this$delegate9.compositionDidChangeAttachmentPreviewURL) === null || _this$delegate9$compo === void 0 ? void 0 : _this$delegate9$compo.call(_this$delegate9, attachment);
+    }
+
+    // Attachment editing
+
+    editAttachment(attachment, options) {
+      var _this$delegate0, _this$delegate0$compo;
+      if (attachment === this.editingAttachment) return;
+      this.stopEditingAttachment();
+      this.editingAttachment = attachment;
+      return (_this$delegate0 = this.delegate) === null || _this$delegate0 === void 0 || (_this$delegate0$compo = _this$delegate0.compositionDidStartEditingAttachment) === null || _this$delegate0$compo === void 0 ? void 0 : _this$delegate0$compo.call(_this$delegate0, this.editingAttachment, options);
+    }
+    stopEditingAttachment() {
+      var _this$delegate1, _this$delegate1$compo;
+      if (!this.editingAttachment) return;
+      (_this$delegate1 = this.delegate) === null || _this$delegate1 === void 0 || (_this$delegate1$compo = _this$delegate1.compositionDidStopEditingAttachment) === null || _this$delegate1$compo === void 0 || _this$delegate1$compo.call(_this$delegate1, this.editingAttachment);
+      this.editingAttachment = null;
+    }
+    updateAttributesForAttachment(attributes, attachment) {
+      return this.setDocument(this.document.updateAttributesForAttachment(attributes, attachment));
+    }
+    removeAttributeForAttachment(attribute, attachment) {
+      return this.setDocument(this.document.removeAttributeForAttachment(attribute, attachment));
+    }
+
+    // Private
+
+    breakFormattedBlock(insertion) {
+      let {
+        document
+      } = insertion;
+      const {
+        block
+      } = insertion;
+      let position = insertion.startPosition;
+      let range = [position - 1, position];
+      if (block.getBlockBreakPosition() === insertion.startLocation.offset) {
+        if (block.breaksOnReturn() && insertion.nextCharacter === "\n") {
+          position += 1;
+        } else {
+          document = document.removeTextAtRange(range);
+        }
+        range = [position, position];
+      } else if (insertion.nextCharacter === "\n") {
+        if (insertion.previousCharacter === "\n") {
+          range = [position - 1, position + 1];
+        } else {
+          range = [position, position + 1];
+          position += 1;
+        }
+      } else if (insertion.startLocation.offset - 1 !== 0) {
+        position += 1;
+      }
+      const newDocument = new Document([block.removeLastAttribute().copyWithoutText()]);
+      this.setDocument(document.insertDocumentAtRange(newDocument, range));
+      return this.setSelection(position);
+    }
+    getPreviousBlock() {
+      const locationRange = this.getLocationRange();
+      if (locationRange) {
+        const {
+          index
+        } = locationRange[0];
+        if (index > 0) {
+          return this.document.getBlockAtIndex(index - 1);
+        }
+      }
+    }
+    getBlock() {
+      const locationRange = this.getLocationRange();
+      if (locationRange) {
+        return this.document.getBlockAtIndex(locationRange[0].index);
+      }
+    }
+    getAttachmentAtRange(range) {
+      const document = this.document.getDocumentAtRange(range);
+      if (document.toString() === "".concat(OBJECT_REPLACEMENT_CHARACTER, "\n")) {
+        return document.getAttachments()[0];
+      }
+    }
+    notifyDelegateOfCurrentAttributesChange() {
+      var _this$delegate10, _this$delegate10$comp;
+      return (_this$delegate10 = this.delegate) === null || _this$delegate10 === void 0 || (_this$delegate10$comp = _this$delegate10.compositionDidChangeCurrentAttributes) === null || _this$delegate10$comp === void 0 ? void 0 : _this$delegate10$comp.call(_this$delegate10, this.currentAttributes);
+    }
+    notifyDelegateOfInsertionAtRange(range) {
+      var _this$delegate11, _this$delegate11$comp;
+      return (_this$delegate11 = this.delegate) === null || _this$delegate11 === void 0 || (_this$delegate11$comp = _this$delegate11.compositionDidPerformInsertionAtRange) === null || _this$delegate11$comp === void 0 ? void 0 : _this$delegate11$comp.call(_this$delegate11, range);
+    }
+    translateUTF16PositionFromOffset(position, offset) {
+      const utf16string = this.document.toUTF16String();
+      const utf16position = utf16string.offsetFromUCS2Offset(position);
+      return utf16string.offsetToUCS2Offset(utf16position + offset);
+    }
+  }
+  Composition.proxyMethod("getSelectionManager().getPointRange");
+  Composition.proxyMethod("getSelectionManager().setLocationRangeFromPointRange");
+  Composition.proxyMethod("getSelectionManager().createLocationRangeFromDOMRange");
+  Composition.proxyMethod("getSelectionManager().locationIsCursorTarget");
+  Composition.proxyMethod("getSelectionManager().selectionIsExpanded");
+  Composition.proxyMethod("delegate?.getSelectionManager");
+
+  class UndoManager extends BasicObject {
+    constructor(composition) {
+      super(...arguments);
+      this.composition = composition;
+      this.undoEntries = [];
+      this.redoEntries = [];
+    }
+    recordUndoEntry(description) {
+      let {
+        context,
+        consolidatable
+      } = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+      const previousEntry = this.undoEntries.slice(-1)[0];
+      if (!consolidatable || !entryHasDescriptionAndContext(previousEntry, description, context)) {
+        const undoEntry = this.createEntry({
+          description,
+          context
+        });
+        this.undoEntries.push(undoEntry);
+        this.redoEntries = [];
+      }
+    }
+    undo() {
+      const undoEntry = this.undoEntries.pop();
+      if (undoEntry) {
+        const redoEntry = this.createEntry(undoEntry);
+        this.redoEntries.push(redoEntry);
+        return this.composition.loadSnapshot(undoEntry.snapshot);
+      }
+    }
+    redo() {
+      const redoEntry = this.redoEntries.pop();
+      if (redoEntry) {
+        const undoEntry = this.createEntry(redoEntry);
+        this.undoEntries.push(undoEntry);
+        return this.composition.loadSnapshot(redoEntry.snapshot);
+      }
+    }
+    canUndo() {
+      return this.undoEntries.length > 0;
+    }
+    canRedo() {
+      return this.redoEntries.length > 0;
+    }
+
+    // Private
+
+    createEntry() {
+      let {
+        description,
+        context
+      } = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
+      return {
+        description: description === null || description === void 0 ? void 0 : description.toString(),
+        context: JSON.stringify(context),
+        snapshot: this.composition.getSnapshot()
+      };
+    }
+  }
+  const entryHasDescriptionAndContext = (entry, description, context) => (entry === null || entry === void 0 ? void 0 : entry.description) === (description === null || description === void 0 ? void 0 : description.toString()) && (entry === null || entry === void 0 ? void 0 : entry.context) === JSON.stringify(context);
+
+  const BLOCK_ATTRIBUTE_NAME = "attachmentGallery";
+  const TEXT_ATTRIBUTE_NAME = "presentation";
+  const TEXT_ATTRIBUTE_VALUE = "gallery";
+  class Filter {
+    constructor(snapshot) {
+      this.document = snapshot.document;
+      this.selectedRange = snapshot.selectedRange;
+    }
+    perform() {
+      this.removeBlockAttribute();
+      return this.applyBlockAttribute();
+    }
+    getSnapshot() {
+      return {
+        document: this.document,
+        selectedRange: this.selectedRange
+      };
+    }
+
+    // Private
+
+    removeBlockAttribute() {
+      return this.findRangesOfBlocks().map(range => this.document = this.document.removeAttributeAtRange(BLOCK_ATTRIBUTE_NAME, range));
+    }
+    applyBlockAttribute() {
+      let offset = 0;
+      this.findRangesOfPieces().forEach(range => {
+        if (range[1] - range[0] > 1) {
+          range[0] += offset;
+          range[1] += offset;
+          if (this.document.getCharacterAtPosition(range[1]) !== "\n") {
+            this.document = this.document.insertBlockBreakAtRange(range[1]);
+            if (range[1] < this.selectedRange[1]) {
+              this.moveSelectedRangeForward();
+            }
+            range[1]++;
+            offset++;
+          }
+          if (range[0] !== 0) {
+            if (this.document.getCharacterAtPosition(range[0] - 1) !== "\n") {
+              this.document = this.document.insertBlockBreakAtRange(range[0]);
+              if (range[0] < this.selectedRange[0]) {
+                this.moveSelectedRangeForward();
+              }
+              range[0]++;
+              offset++;
+            }
+          }
+          this.document = this.document.applyBlockAttributeAtRange(BLOCK_ATTRIBUTE_NAME, true, range);
+        }
+      });
+    }
+    findRangesOfBlocks() {
+      return this.document.findRangesForBlockAttribute(BLOCK_ATTRIBUTE_NAME);
+    }
+    findRangesOfPieces() {
+      return this.document.findRangesForTextAttribute(TEXT_ATTRIBUTE_NAME, {
+        withValue: TEXT_ATTRIBUTE_VALUE
+      });
+    }
+    moveSelectedRangeForward() {
+      this.selectedRange[0] += 1;
+      this.selectedRange[1] += 1;
+    }
+  }
+
+  const attachmentGalleryFilter = function (snapshot) {
+    const filter = new Filter(snapshot);
+    filter.perform();
+    return filter.getSnapshot();
+  };
+
+  const DEFAULT_FILTERS = [attachmentGalleryFilter];
+  class Editor {
+    constructor(composition, selectionManager, element) {
+      this.insertFiles = this.insertFiles.bind(this);
+      this.composition = composition;
+      this.selectionManager = selectionManager;
+      this.element = element;
+      this.undoManager = new UndoManager(this.composition);
+      this.filters = DEFAULT_FILTERS.slice(0);
+    }
+    loadDocument(document) {
+      return this.loadSnapshot({
+        document,
+        selectedRange: [0, 0]
+      });
+    }
+    loadHTML() {
+      let html = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : "";
+      const document = HTMLParser.parse(html, {
+        referenceElement: this.element
+      }).getDocument();
+      return this.loadDocument(document);
+    }
+    loadJSON(_ref) {
+      let {
+        document,
+        selectedRange
+      } = _ref;
+      document = Document.fromJSON(document);
+      return this.loadSnapshot({
+        document,
+        selectedRange
+      });
+    }
+    loadSnapshot(snapshot) {
+      this.undoManager = new UndoManager(this.composition);
+      return this.composition.loadSnapshot(snapshot);
+    }
+    getDocument() {
+      return this.composition.document;
+    }
+    getSelectedDocument() {
+      return this.composition.getSelectedDocument();
+    }
+    getSnapshot() {
+      return this.composition.getSnapshot();
+    }
+    toJSON() {
+      return this.getSnapshot();
+    }
+
+    // Document manipulation
+
+    deleteInDirection(direction) {
+      return this.composition.deleteInDirection(direction);
+    }
+    insertAttachment(attachment) {
+      return this.composition.insertAttachment(attachment);
+    }
+    insertAttachments(attachments) {
+      return this.composition.insertAttachments(attachments);
+    }
+    insertDocument(document) {
+      return this.composition.insertDocument(document);
+    }
+    insertFile(file) {
+      return this.composition.insertFile(file);
+    }
+    insertFiles(files) {
+      return this.composition.insertFiles(files);
+    }
+    insertHTML(html) {
+      return this.composition.insertHTML(html);
+    }
+    insertString(string) {
+      return this.composition.insertString(string);
+    }
+    insertText(text) {
+      return this.composition.insertText(text);
+    }
+    insertLineBreak() {
+      return this.composition.insertLineBreak();
+    }
+
+    // Selection
+
+    getSelectedRange() {
+      return this.composition.getSelectedRange();
+    }
+    getPosition() {
+      return this.composition.getPosition();
+    }
+    getClientRectAtPosition(position) {
+      const locationRange = this.getDocument().locationRangeFromRange([position, position + 1]);
+      return this.selectionManager.getClientRectAtLocationRange(locationRange);
+    }
+    expandSelectionInDirection(direction) {
+      return this.composition.expandSelectionInDirection(direction);
+    }
+    moveCursorInDirection(direction) {
+      return this.composition.moveCursorInDirection(direction);
+    }
+    setSelectedRange(selectedRange) {
+      return this.composition.setSelectedRange(selectedRange);
+    }
+
+    // Attributes
+
+    activateAttribute(name) {
+      let value = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : true;
+      return this.composition.setCurrentAttribute(name, value);
+    }
+    attributeIsActive(name) {
+      return this.composition.hasCurrentAttribute(name);
+    }
+    canActivateAttribute(name) {
+      return this.composition.canSetCurrentAttribute(name);
+    }
+    deactivateAttribute(name) {
+      return this.composition.removeCurrentAttribute(name);
+    }
+
+    // HTML attributes
+    setHTMLAtributeAtPosition(position, name, value) {
+      this.composition.setHTMLAtributeAtPosition(position, name, value);
+    }
+
+    // Nesting level
+
+    canDecreaseNestingLevel() {
+      return this.composition.canDecreaseNestingLevel();
+    }
+    canIncreaseNestingLevel() {
+      return this.composition.canIncreaseNestingLevel();
+    }
+    decreaseNestingLevel() {
+      if (this.canDecreaseNestingLevel()) {
+        return this.composition.decreaseNestingLevel();
+      }
+    }
+    increaseNestingLevel() {
+      if (this.canIncreaseNestingLevel()) {
+        return this.composition.increaseNestingLevel();
+      }
+    }
+
+    // Undo/redo
+
+    canRedo() {
+      return this.undoManager.canRedo();
+    }
+    canUndo() {
+      return this.undoManager.canUndo();
+    }
+    recordUndoEntry(description) {
+      let {
+        context,
+        consolidatable
+      } = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+      return this.undoManager.recordUndoEntry(description, {
+        context,
+        consolidatable
+      });
+    }
+    redo() {
+      if (this.canRedo()) {
+        return this.undoManager.redo();
+      }
+    }
+    undo() {
+      if (this.canUndo()) {
+        return this.undoManager.undo();
+      }
+    }
+  }
+
+  /* eslint-disable
+      no-var,
+      prefer-const,
+  */
+  class LocationMapper {
+    constructor(element) {
+      this.element = element;
+    }
+    findLocationFromContainerAndOffset(container, offset) {
+      let {
+        strict
+      } = arguments.length > 2 && arguments[2] !== undefined ? arguments[2] : {
+        strict: true
+      };
+      let childIndex = 0;
+      let foundBlock = false;
+      const location = {
+        index: 0,
+        offset: 0
+      };
+      const attachmentElement = this.findAttachmentElementParentForNode(container);
+      if (attachmentElement) {
+        container = attachmentElement.parentNode;
+        offset = findChildIndexOfNode(attachmentElement);
+      }
+      const walker = walkTree(this.element, {
+        usingFilter: rejectAttachmentContents
+      });
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (node === container && nodeIsTextNode(container)) {
+          if (!nodeIsCursorTarget(node)) {
+            location.offset += offset;
+          }
+          break;
+        } else {
+          if (node.parentNode === container) {
+            if (childIndex++ === offset) {
+              if (!strict && nodeIsBlockStart(node, {
+                strict
+              })) {
+                if (foundBlock) {
+                  location.index++;
+                }
+                location.offset = 0;
+                foundBlock = true;
+              }
+              break;
+            }
+          } else if (!elementContainsNode(container, node)) {
+            if (childIndex > 0) {
+              break;
+            }
+          }
+          if (nodeIsBlockStart(node, {
+            strict
+          })) {
+            if (foundBlock) {
+              location.index++;
+            }
+            location.offset = 0;
+            foundBlock = true;
+          } else {
+            location.offset += nodeLength(node);
+          }
+        }
+      }
+      return location;
+    }
+    findContainerAndOffsetFromLocation(location) {
+      let container, offset;
+      if (location.index === 0 && location.offset === 0) {
+        container = this.element;
+        offset = 0;
+        while (container.firstChild) {
+          container = container.firstChild;
+          if (nodeIsBlockContainer(container)) {
+            offset = 1;
+            break;
+          }
+        }
+        return [container, offset];
+      }
+      let [node, nodeOffset] = this.findNodeAndOffsetFromLocation(location);
+      if (!node) return;
+      if (nodeIsTextNode(node)) {
+        if (nodeLength(node) === 0) {
+          container = node.parentNode.parentNode;
+          offset = findChildIndexOfNode(node.parentNode);
+          if (nodeIsCursorTarget(node, {
+            name: "right"
+          })) {
+            offset++;
+          }
+        } else {
+          container = node;
+          offset = location.offset - nodeOffset;
+        }
+      } else {
+        container = node.parentNode;
+        if (!nodeIsBlockStart(node.previousSibling)) {
+          if (!nodeIsBlockContainer(container)) {
+            while (node === container.lastChild) {
+              node = container;
+              container = container.parentNode;
+              if (nodeIsBlockContainer(container)) {
+                break;
+              }
+            }
+          }
+        }
+        offset = findChildIndexOfNode(node);
+        if (location.offset !== 0) {
+          offset++;
+        }
+      }
+      return [container, offset];
+    }
+    findNodeAndOffsetFromLocation(location) {
+      let node, nodeOffset;
+      let offset = 0;
+      for (const currentNode of this.getSignificantNodesForIndex(location.index)) {
+        const length = nodeLength(currentNode);
+        if (location.offset <= offset + length) {
+          if (nodeIsTextNode(currentNode)) {
+            node = currentNode;
+            nodeOffset = offset;
+            if (location.offset === nodeOffset && nodeIsCursorTarget(node)) {
+              break;
+            }
+          } else if (!node) {
+            node = currentNode;
+            nodeOffset = offset;
+          }
+        }
+        offset += length;
+        if (offset > location.offset) {
+          break;
+        }
+      }
+      return [node, nodeOffset];
+    }
+
+    // Private
+
+    findAttachmentElementParentForNode(node) {
+      while (node && node !== this.element) {
+        if (nodeIsAttachmentElement(node)) {
+          return node;
+        }
+        node = node.parentNode;
+      }
+    }
+    getSignificantNodesForIndex(index) {
+      const nodes = [];
+      const walker = walkTree(this.element, {
+        usingFilter: acceptSignificantNodes
+      });
+      let recordingNodes = false;
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (nodeIsBlockStartComment(node)) {
+          var blockIndex;
+          if (blockIndex != null) {
+            blockIndex++;
+          } else {
+            blockIndex = 0;
+          }
+          if (blockIndex === index) {
+            recordingNodes = true;
+          } else if (recordingNodes) {
+            break;
+          }
+        } else if (recordingNodes) {
+          nodes.push(node);
+        }
+      }
+      return nodes;
+    }
+  }
+  const nodeLength = function (node) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (nodeIsCursorTarget(node)) {
+        return 0;
+      } else {
+        const string = node.textContent;
+        return string.length;
+      }
+    } else if (tagName(node) === "br" || nodeIsAttachmentElement(node)) {
+      return 1;
+    } else {
+      return 0;
+    }
+  };
+  const acceptSignificantNodes = function (node) {
+    if (rejectEmptyTextNodes(node) === NodeFilter.FILTER_ACCEPT) {
+      return rejectAttachmentContents(node);
+    } else {
+      return NodeFilter.FILTER_REJECT;
+    }
+  };
+  const rejectEmptyTextNodes = function (node) {
+    if (nodeIsEmptyTextNode(node)) {
+      return NodeFilter.FILTER_REJECT;
+    } else {
+      return NodeFilter.FILTER_ACCEPT;
+    }
+  };
+  const rejectAttachmentContents = function (node) {
+    if (nodeIsAttachmentElement(node.parentNode)) {
+      return NodeFilter.FILTER_REJECT;
+    } else {
+      return NodeFilter.FILTER_ACCEPT;
+    }
+  };
+
+  /* eslint-disable
+      id-length,
+      no-empty,
+  */
+  class PointMapper {
+    createDOMRangeFromPoint(_ref) {
+      let {
+        x,
+        y
+      } = _ref;
+      let domRange;
+      if (getDocumentProperty("caretPositionFromPoint")) {
+        const {
+          offsetNode,
+          offset
+        } = callDocumentMethod("caretPositionFromPoint", x, y);
+        domRange = callDocumentMethod("createRange");
+        domRange.setStart(offsetNode, offset);
+        return domRange;
+      } else if (getDocumentProperty("caretRangeFromPoint")) {
+        return callDocumentMethod("caretRangeFromPoint", x, y);
+      } else if (getDocumentProperty("body").createTextRange) {
+        const originalDOMRange = getDOMRange();
+        try {
+          // IE 11 throws "Unspecified error" when using moveToPoint
+          // during a drag-and-drop operation.
+          const textRange = getDocumentProperty("body").createTextRange();
+          textRange.moveToPoint(x, y);
+          textRange.select();
+        } catch (error) {}
+        domRange = getDOMRange();
+        setDOMRange(originalDOMRange);
+        return domRange;
+      }
+    }
+    getClientRectsForDOMRange(domRange) {
+      const array = Array.from(domRange.getClientRects());
+      const start = array[0];
+      const end = array[array.length - 1];
+      return [start, end];
+    }
+  }
+
+  /* eslint-disable
+  */
+  class SelectionManager extends BasicObject {
+    constructor(element) {
+      super(...arguments);
+      this.didMouseDown = this.didMouseDown.bind(this);
+      this.selectionDidChange = this.selectionDidChange.bind(this);
+      this.element = element;
+      this.locationMapper = new LocationMapper(this.element);
+      this.pointMapper = new PointMapper();
+      this.lockCount = 0;
+      handleEvent("mousedown", {
+        onElement: this.element,
+        withCallback: this.didMouseDown
+      });
+    }
+    getLocationRange() {
+      let options = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
+      if (options.strict === false) {
+        return this.createLocationRangeFromDOMRange(getDOMRange());
+      } else if (options.ignoreLock) {
+        return this.currentLocationRange;
+      } else if (this.lockedLocationRange) {
+        return this.lockedLocationRange;
+      } else {
+        return this.currentLocationRange;
+      }
+    }
+    setLocationRange(locationRange) {
+      if (this.lockedLocationRange) return;
+      locationRange = normalizeRange(locationRange);
+      const domRange = this.createDOMRangeFromLocationRange(locationRange);
+      if (domRange) {
+        setDOMRange(domRange);
+        this.updateCurrentLocationRange(locationRange);
+      }
+    }
+    setLocationRangeFromPointRange(pointRange) {
+      pointRange = normalizeRange(pointRange);
+      const startLocation = this.getLocationAtPoint(pointRange[0]);
+      const endLocation = this.getLocationAtPoint(pointRange[1]);
+      this.setLocationRange([startLocation, endLocation]);
+    }
+    getClientRectAtLocationRange(locationRange) {
+      const domRange = this.createDOMRangeFromLocationRange(locationRange);
+      if (domRange) {
+        return this.getClientRectsForDOMRange(domRange)[1];
+      }
+    }
+    locationIsCursorTarget(location) {
+      const node = Array.from(this.findNodeAndOffsetFromLocation(location))[0];
+      return nodeIsCursorTarget(node);
+    }
+    lock() {
+      if (this.lockCount++ === 0) {
+        this.updateCurrentLocationRange();
+        this.lockedLocationRange = this.getLocationRange();
+      }
+    }
+    unlock() {
+      if (--this.lockCount === 0) {
+        const {
+          lockedLocationRange
+        } = this;
+        this.lockedLocationRange = null;
+        if (lockedLocationRange != null) {
+          return this.setLocationRange(lockedLocationRange);
+        }
+      }
+    }
+    clearSelection() {
+      var _getDOMSelection;
+      return (_getDOMSelection = getDOMSelection()) === null || _getDOMSelection === void 0 ? void 0 : _getDOMSelection.removeAllRanges();
+    }
+    selectionIsCollapsed() {
+      var _getDOMRange;
+      return ((_getDOMRange = getDOMRange()) === null || _getDOMRange === void 0 ? void 0 : _getDOMRange.collapsed) === true;
+    }
+    selectionIsExpanded() {
+      return !this.selectionIsCollapsed();
+    }
+    createLocationRangeFromDOMRange(domRange, options) {
+      if (domRange == null || !this.domRangeWithinElement(domRange)) return;
+      const start = this.findLocationFromContainerAndOffset(domRange.startContainer, domRange.startOffset, options);
+      if (!start) return;
+      const end = domRange.collapsed ? undefined : this.findLocationFromContainerAndOffset(domRange.endContainer, domRange.endOffset, options);
+      return normalizeRange([start, end]);
+    }
+    didMouseDown() {
+      return this.pauseTemporarily();
+    }
+    pauseTemporarily() {
+      let resumeHandlers;
+      this.paused = true;
+      const resume = () => {
+        this.paused = false;
+        clearTimeout(resumeTimeout);
+        Array.from(resumeHandlers).forEach(handler => {
+          handler.destroy();
+        });
+        if (elementContainsNode(document, this.element)) {
+          return this.selectionDidChange();
+        }
+      };
+      const resumeTimeout = setTimeout(resume, 200);
+      resumeHandlers = ["mousemove", "keydown"].map(eventName => handleEvent(eventName, {
+        onElement: document,
+        withCallback: resume
+      }));
+    }
+    selectionDidChange() {
+      if (!this.paused && !innerElementIsActive(this.element)) {
+        return this.updateCurrentLocationRange();
+      }
+    }
+    updateCurrentLocationRange(locationRange) {
+      if (locationRange != null ? locationRange : locationRange = this.createLocationRangeFromDOMRange(getDOMRange())) {
+        if (!rangesAreEqual(locationRange, this.currentLocationRange)) {
+          var _this$delegate, _this$delegate$locati;
+          this.currentLocationRange = locationRange;
+          return (_this$delegate = this.delegate) === null || _this$delegate === void 0 || (_this$delegate$locati = _this$delegate.locationRangeDidChange) === null || _this$delegate$locati === void 0 ? void 0 : _this$delegate$locati.call(_this$delegate, this.currentLocationRange.slice(0));
+        }
+      }
+    }
+    createDOMRangeFromLocationRange(locationRange) {
+      const rangeStart = this.findContainerAndOffsetFromLocation(locationRange[0]);
+      const rangeEnd = rangeIsCollapsed(locationRange) ? rangeStart : this.findContainerAndOffsetFromLocation(locationRange[1]) || rangeStart;
+      if (rangeStart != null && rangeEnd != null) {
+        const domRange = callDocumentMethod("createRange");
+        domRange.setStart(...Array.from(rangeStart || []));
+        domRange.setEnd(...Array.from(rangeEnd || []));
+        return domRange;
+      }
+    }
+    getLocationAtPoint(point) {
+      const domRange = this.createDOMRangeFromPoint(point);
+      if (domRange) {
+        var _this$createLocationR;
+        return (_this$createLocationR = this.createLocationRangeFromDOMRange(domRange)) === null || _this$createLocationR === void 0 ? void 0 : _this$createLocationR[0];
+      }
+    }
+    domRangeWithinElement(domRange) {
+      if (domRange.collapsed) {
+        return elementContainsNode(this.element, domRange.startContainer);
+      } else {
+        return elementContainsNode(this.element, domRange.startContainer) && elementContainsNode(this.element, domRange.endContainer);
+      }
+    }
+  }
+  SelectionManager.proxyMethod("locationMapper.findLocationFromContainerAndOffset");
+  SelectionManager.proxyMethod("locationMapper.findContainerAndOffsetFromLocation");
+  SelectionManager.proxyMethod("locationMapper.findNodeAndOffsetFromLocation");
+  SelectionManager.proxyMethod("pointMapper.createDOMRangeFromPoint");
+  SelectionManager.proxyMethod("pointMapper.getClientRectsForDOMRange");
+
+  var models = /*#__PURE__*/Object.freeze({
+    __proto__: null,
+    Attachment: Attachment,
+    AttachmentManager: AttachmentManager,
+    AttachmentPiece: AttachmentPiece,
+    Block: Block,
+    Composition: Composition,
+    Document: Document,
+    Editor: Editor,
+    HTMLParser: HTMLParser,
+    HTMLSanitizer: HTMLSanitizer,
+    LineBreakInsertion: LineBreakInsertion,
+    LocationMapper: LocationMapper,
+    ManagedAttachment: ManagedAttachment,
+    Piece: Piece,
+    PointMapper: PointMapper,
+    SelectionManager: SelectionManager,
+    SplittableList: SplittableList,
+    StringPiece: StringPiece,
+    Text: Text,
+    UndoManager: UndoManager
+  });
+
+  var views = /*#__PURE__*/Object.freeze({
+    __proto__: null,
+    ObjectView: ObjectView,
+    AttachmentView: AttachmentView,
+    BlockView: BlockView,
+    DocumentView: DocumentView,
+    PieceView: PieceView,
+    PreviewableAttachmentView: PreviewableAttachmentView,
+    TextView: TextView
+  });
+
+  const {
+    lang,
+    css,
+    keyNames: keyNames$1
+  } = config;
+  const undoable = function (fn) {
+    return function () {
+      const commands = fn.apply(this, arguments);
+      commands.do();
+      if (!this.undos) {
+        this.undos = [];
+      }
+      this.undos.push(commands.undo);
+    };
+  };
+  class AttachmentEditorController extends BasicObject {
+    constructor(attachmentPiece, _element, container) {
+      let options = arguments.length > 3 && arguments[3] !== undefined ? arguments[3] : {};
+      super(...arguments);
+      // Installing and uninstalling
+      _defineProperty(this, "makeElementMutable", undoable(() => {
+        return {
+          do: () => {
+            this.element.dataset.trixMutable = true;
+          },
+          undo: () => delete this.element.dataset.trixMutable
+        };
+      }));
+      _defineProperty(this, "addToolbar", undoable(() => {
+        // <div class="#{css.attachmentMetadataContainer}" data-trix-mutable="true">
+        //   <div class="trix-button-row">
+        //     <span class="trix-button-group trix-button-group--actions">
+        //       <button type="button" class="trix-button trix-button--remove" title="#{lang.remove}" data-trix-action="remove">#{lang.remove}</button>
+        //     </span>
+        //   </div>
+        // </div>
+        const element = makeElement({
+          tagName: "div",
+          className: css.attachmentToolbar,
+          data: {
+            trixMutable: true
+          },
+          childNodes: makeElement({
+            tagName: "div",
+            className: "trix-button-row",
+            childNodes: makeElement({
+              tagName: "span",
+              className: "trix-button-group trix-button-group--actions",
+              childNodes: makeElement({
+                tagName: "button",
+                className: "trix-button trix-button--remove",
+                textContent: lang.remove,
+                attributes: {
+                  title: lang.remove
+                },
+                data: {
+                  trixAction: "remove"
+                }
+              })
+            })
+          })
+        });
+        if (this.attachment.isPreviewable()) {
+          // <div class="#{css.attachmentMetadataContainer}">
+          //   <span class="#{css.attachmentMetadata}">
+          //     <span class="#{css.attachmentName}" title="#{name}">#{name}</span>
+          //     <span class="#{css.attachmentSize}">#{size}</span>
+          //   </span>
+          // </div>
+          element.appendChild(makeElement({
+            tagName: "div",
+            className: css.attachmentMetadataContainer,
+            childNodes: makeElement({
+              tagName: "span",
+              className: css.attachmentMetadata,
+              childNodes: [makeElement({
+                tagName: "span",
+                className: css.attachmentName,
+                textContent: this.attachment.getFilename(),
+                attributes: {
+                  title: this.attachment.getFilename()
+                }
+              }), makeElement({
+                tagName: "span",
+                className: css.attachmentSize,
+                textContent: this.attachment.getFormattedFilesize()
+              })]
+            })
+          }));
+        }
+        handleEvent("click", {
+          onElement: element,
+          withCallback: this.didClickToolbar
+        });
+        handleEvent("click", {
+          onElement: element,
+          matchingSelector: "[data-trix-action]",
+          withCallback: this.didClickActionButton
+        });
+        triggerEvent("trix-attachment-before-toolbar", {
+          onElement: this.element,
+          attributes: {
+            toolbar: element,
+            attachment: this.attachment
+          }
+        });
+        return {
+          do: () => this.element.appendChild(element),
+          undo: () => removeNode(element)
+        };
+      }));
+      _defineProperty(this, "installCaptionEditor", undoable(() => {
+        const textarea = makeElement({
+          tagName: "textarea",
+          className: css.attachmentCaptionEditor,
+          attributes: {
+            placeholder: lang.captionPlaceholder
+          },
+          data: {
+            trixMutable: true
+          }
+        });
+        textarea.value = this.attachmentPiece.getCaption();
+        const textareaClone = textarea.cloneNode();
+        textareaClone.classList.add("trix-autoresize-clone");
+        textareaClone.tabIndex = -1;
+        const autoresize = function () {
+          textareaClone.value = textarea.value;
+          textarea.style.height = textareaClone.scrollHeight + "px";
+        };
+        handleEvent("input", {
+          onElement: textarea,
+          withCallback: autoresize
+        });
+        handleEvent("input", {
+          onElement: textarea,
+          withCallback: this.didInputCaption
+        });
+        handleEvent("keydown", {
+          onElement: textarea,
+          withCallback: this.didKeyDownCaption
+        });
+        handleEvent("change", {
+          onElement: textarea,
+          withCallback: this.didChangeCaption
+        });
+        handleEvent("blur", {
+          onElement: textarea,
+          withCallback: this.didBlurCaption
+        });
+        const figcaption = this.element.querySelector("figcaption");
+        const editingFigcaption = figcaption.cloneNode();
+        return {
+          do: () => {
+            figcaption.style.display = "none";
+            editingFigcaption.appendChild(textarea);
+            editingFigcaption.appendChild(textareaClone);
+            editingFigcaption.classList.add("".concat(css.attachmentCaption, "--editing"));
+            figcaption.parentElement.insertBefore(editingFigcaption, figcaption);
+            autoresize();
+            if (this.options.editCaption) {
+              return defer(() => textarea.focus());
+            }
+          },
+          undo() {
+            removeNode(editingFigcaption);
+            figcaption.style.display = null;
+          }
+        };
+      }));
+      this.didClickToolbar = this.didClickToolbar.bind(this);
+      this.didClickActionButton = this.didClickActionButton.bind(this);
+      this.didKeyDownCaption = this.didKeyDownCaption.bind(this);
+      this.didInputCaption = this.didInputCaption.bind(this);
+      this.didChangeCaption = this.didChangeCaption.bind(this);
+      this.didBlurCaption = this.didBlurCaption.bind(this);
+      this.attachmentPiece = attachmentPiece;
+      this.element = _element;
+      this.container = container;
+      this.options = options;
+      this.attachment = this.attachmentPiece.attachment;
+      if (tagName(this.element) === "a") {
+        this.element = this.element.firstChild;
+      }
+      this.install();
+    }
+    install() {
+      this.makeElementMutable();
+      this.addToolbar();
+      if (this.attachment.isPreviewable()) {
+        this.installCaptionEditor();
+      }
+    }
+    uninstall() {
+      var _this$delegate;
+      let undo = this.undos.pop();
+      this.savePendingCaption();
+      while (undo) {
+        undo();
+        undo = this.undos.pop();
+      }
+      (_this$delegate = this.delegate) === null || _this$delegate === void 0 || _this$delegate.didUninstallAttachmentEditor(this);
+    }
+
+    // Private
+
+    savePendingCaption() {
+      if (this.pendingCaption != null) {
+        const caption = this.pendingCaption;
+        this.pendingCaption = null;
+        if (caption) {
+          var _this$delegate2, _this$delegate2$attac;
+          (_this$delegate2 = this.delegate) === null || _this$delegate2 === void 0 || (_this$delegate2$attac = _this$delegate2.attachmentEditorDidRequestUpdatingAttributesForAttachment) === null || _this$delegate2$attac === void 0 || _this$delegate2$attac.call(_this$delegate2, {
+            caption
+          }, this.attachment);
+        } else {
+          var _this$delegate3, _this$delegate3$attac;
+          (_this$delegate3 = this.delegate) === null || _this$delegate3 === void 0 || (_this$delegate3$attac = _this$delegate3.attachmentEditorDidRequestRemovingAttributeForAttachment) === null || _this$delegate3$attac === void 0 || _this$delegate3$attac.call(_this$delegate3, "caption", this.attachment);
+        }
+      }
+    }
+    // Event handlers
+
+    didClickToolbar(event) {
+      event.preventDefault();
+      return event.stopPropagation();
+    }
+    didClickActionButton(event) {
+      var _this$delegate4;
+      const action = event.target.getAttribute("data-trix-action");
+      switch (action) {
+        case "remove":
+          return (_this$delegate4 = this.delegate) === null || _this$delegate4 === void 0 ? void 0 : _this$delegate4.attachmentEditorDidRequestRemovalOfAttachment(this.attachment);
+      }
+    }
+    didKeyDownCaption(event) {
+      if (keyNames$1[event.keyCode] === "return") {
+        var _this$delegate5, _this$delegate5$attac;
+        event.preventDefault();
+        this.savePendingCaption();
+        return (_this$delegate5 = this.delegate) === null || _this$delegate5 === void 0 || (_this$delegate5$attac = _this$delegate5.attachmentEditorDidRequestDeselectingAttachment) === null || _this$delegate5$attac === void 0 ? void 0 : _this$delegate5$attac.call(_this$delegate5, this.attachment);
+      }
+    }
+    didInputCaption(event) {
+      this.pendingCaption = event.target.value.replace(/\s/g, " ").trim();
+    }
+    didChangeCaption(event) {
+      return this.savePendingCaption();
+    }
+    didBlurCaption(event) {
+      return this.savePendingCaption();
+    }
+  }
+
+  class CompositionController extends BasicObject {
+    constructor(element, composition) {
+      super(...arguments);
+      this.didFocus = this.didFocus.bind(this);
+      this.didBlur = this.didBlur.bind(this);
+      this.didClickAttachment = this.didClickAttachment.bind(this);
+      this.element = element;
+      this.composition = composition;
+      this.documentView = new DocumentView(this.composition.document, {
+        element: this.element
+      });
+      handleEvent("focus", {
+        onElement: this.element,
+        withCallback: this.didFocus
+      });
+      handleEvent("blur", {
+        onElement: this.element,
+        withCallback: this.didBlur
+      });
+      handleEvent("click", {
+        onElement: this.element,
+        matchingSelector: "a[contenteditable=false]",
+        preventDefault: true
+      });
+      handleEvent("mousedown", {
+        onElement: this.element,
+        matchingSelector: attachmentSelector,
+        withCallback: this.didClickAttachment
+      });
+      handleEvent("click", {
+        onElement: this.element,
+        matchingSelector: "a".concat(attachmentSelector),
+        preventDefault: true
+      });
+    }
+    didFocus(event) {
+      var _this$blurPromise;
+      const perform = () => {
+        if (!this.focused) {
+          var _this$delegate, _this$delegate$compos;
+          this.focused = true;
+          return (_this$delegate = this.delegate) === null || _this$delegate === void 0 || (_this$delegate$compos = _this$delegate.compositionControllerDidFocus) === null || _this$delegate$compos === void 0 ? void 0 : _this$delegate$compos.call(_this$delegate);
+        }
+      };
+      return ((_this$blurPromise = this.blurPromise) === null || _this$blurPromise === void 0 ? void 0 : _this$blurPromise.then(perform)) || perform();
+    }
+    didBlur(event) {
+      this.blurPromise = new Promise(resolve => {
+        return defer(() => {
+          if (!innerElementIsActive(this.element)) {
+            var _this$delegate2, _this$delegate2$compo;
+            this.focused = null;
+            (_this$delegate2 = this.delegate) === null || _this$delegate2 === void 0 || (_this$delegate2$compo = _this$delegate2.compositionControllerDidBlur) === null || _this$delegate2$compo === void 0 || _this$delegate2$compo.call(_this$delegate2);
+          }
+          this.blurPromise = null;
+          return resolve();
+        });
+      });
+    }
+    didClickAttachment(event, target) {
+      var _this$delegate3, _this$delegate3$compo;
+      const attachment = this.findAttachmentForElement(target);
+      const editCaption = !!findClosestElementFromNode(event.target, {
+        matchingSelector: "figcaption"
+      });
+      return (_this$delegate3 = this.delegate) === null || _this$delegate3 === void 0 || (_this$delegate3$compo = _this$delegate3.compositionControllerDidSelectAttachment) === null || _this$delegate3$compo === void 0 ? void 0 : _this$delegate3$compo.call(_this$delegate3, attachment, {
+        editCaption
+      });
+    }
+    getSerializableElement() {
+      if (this.isEditingAttachment()) {
+        return this.documentView.shadowElement;
+      } else {
+        return this.element;
+      }
+    }
+    render() {
+      var _this$delegate6, _this$delegate6$compo;
+      if (this.revision !== this.composition.revision) {
+        this.documentView.setDocument(this.composition.document);
+        this.documentView.render();
+        this.revision = this.composition.revision;
+      }
+      if (this.canSyncDocumentView() && !this.documentView.isSynced()) {
+        var _this$delegate4, _this$delegate4$compo, _this$delegate5, _this$delegate5$compo;
+        (_this$delegate4 = this.delegate) === null || _this$delegate4 === void 0 || (_this$delegate4$compo = _this$delegate4.compositionControllerWillSyncDocumentView) === null || _this$delegate4$compo === void 0 || _this$delegate4$compo.call(_this$delegate4);
+        this.documentView.sync();
+        (_this$delegate5 = this.delegate) === null || _this$delegate5 === void 0 || (_this$delegate5$compo = _this$delegate5.compositionControllerDidSyncDocumentView) === null || _this$delegate5$compo === void 0 || _this$delegate5$compo.call(_this$delegate5);
+      }
+      return (_this$delegate6 = this.delegate) === null || _this$delegate6 === void 0 || (_this$delegate6$compo = _this$delegate6.compositionControllerDidRender) === null || _this$delegate6$compo === void 0 ? void 0 : _this$delegate6$compo.call(_this$delegate6);
+    }
+    rerenderViewForObject(object) {
+      this.invalidateViewForObject(object);
+      return this.render();
+    }
+    invalidateViewForObject(object) {
+      return this.documentView.invalidateViewForObject(object);
+    }
+    isViewCachingEnabled() {
+      return this.documentView.isViewCachingEnabled();
+    }
+    enableViewCaching() {
+      return this.documentView.enableViewCaching();
+    }
+    disableViewCaching() {
+      return this.documentView.disableViewCaching();
+    }
+    refreshViewCache() {
+      return this.documentView.garbageCollectCachedViews();
+    }
+
+    // Attachment editor management
+
+    isEditingAttachment() {
+      return !!this.attachmentEditor;
+    }
+    installAttachmentEditorForAttachment(attachment, options) {
+      var _this$attachmentEdito;
+      if (((_this$attachmentEdito = this.attachmentEditor) === null || _this$attachmentEdito === void 0 ? void 0 : _this$attachmentEdito.attachment) === attachment) return;
+      const element = this.documentView.findElementForObject(attachment);
+      if (!element) return;
+      this.uninstallAttachmentEditor();
+      const attachmentPiece = this.composition.document.getAttachmentPieceForAttachment(attachment);
+      this.attachmentEditor = new AttachmentEditorController(attachmentPiece, element, this.element, options);
+      this.attachmentEditor.delegate = this;
+    }
+    uninstallAttachmentEditor() {
+      var _this$attachmentEdito2;
+      return (_this$attachmentEdito2 = this.attachmentEditor) === null || _this$attachmentEdito2 === void 0 ? void 0 : _this$attachmentEdito2.uninstall();
+    }
+
+    // Attachment controller delegate
+
+    didUninstallAttachmentEditor() {
+      this.attachmentEditor = null;
+      return this.render();
+    }
+    attachmentEditorDidRequestUpdatingAttributesForAttachment(attributes, attachment) {
+      var _this$delegate7, _this$delegate7$compo;
+      (_this$delegate7 = this.delegate) === null || _this$delegate7 === void 0 || (_this$delegate7$compo = _this$delegate7.compositionControllerWillUpdateAttachment) === null || _this$delegate7$compo === void 0 || _this$delegate7$compo.call(_this$delegate7, attachment);
+      return this.composition.updateAttributesForAttachment(attributes, attachment);
+    }
+    attachmentEditorDidRequestRemovingAttributeForAttachment(attribute, attachment) {
+      var _this$delegate8, _this$delegate8$compo;
+      (_this$delegate8 = this.delegate) === null || _this$delegate8 === void 0 || (_this$delegate8$compo = _this$delegate8.compositionControllerWillUpdateAttachment) === null || _this$delegate8$compo === void 0 || _this$delegate8$compo.call(_this$delegate8, attachment);
+      return this.composition.removeAttributeForAttachment(attribute, attachment);
+    }
+    attachmentEditorDidRequestRemovalOfAttachment(attachment) {
+      var _this$delegate9, _this$delegate9$compo;
+      return (_this$delegate9 = this.delegate) === null || _this$delegate9 === void 0 || (_this$delegate9$compo = _this$delegate9.compositionControllerDidRequestRemovalOfAttachment) === null || _this$delegate9$compo === void 0 ? void 0 : _this$delegate9$compo.call(_this$delegate9, attachment);
+    }
+    attachmentEditorDidRequestDeselectingAttachment(attachment) {
+      var _this$delegate0, _this$delegate0$compo;
+      return (_this$delegate0 = this.delegate) === null || _this$delegate0 === void 0 || (_this$delegate0$compo = _this$delegate0.compositionControllerDidRequestDeselectingAttachment) === null || _this$delegate0$compo === void 0 ? void 0 : _this$delegate0$compo.call(_this$delegate0, attachment);
+    }
+
+    // Private
+
+    canSyncDocumentView() {
+      return !this.isEditingAttachment();
+    }
+    findAttachmentForElement(element) {
+      return this.composition.document.getAttachmentById(parseInt(element.dataset.trixId, 10));
+    }
+  }
+
+  class Controller extends BasicObject {}
+
+  const mutableAttributeName = "data-trix-mutable";
+  const mutableSelector = "[".concat(mutableAttributeName, "]");
+  const options = {
+    attributes: true,
+    childList: true,
+    characterData: true,
+    characterDataOldValue: true,
+    subtree: true
+  };
+  class MutationObserver extends BasicObject {
+    constructor(element) {
+      super(element);
+      this.didMutate = this.didMutate.bind(this);
+      this.element = element;
+      this.observer = new window.MutationObserver(this.didMutate);
+      this.start();
+    }
+    start() {
+      this.reset();
+      return this.observer.observe(this.element, options);
+    }
+    stop() {
+      return this.observer.disconnect();
+    }
+    didMutate(mutations) {
+      this.mutations.push(...Array.from(this.findSignificantMutations(mutations) || []));
+      if (this.mutations.length) {
+        var _this$delegate, _this$delegate$elemen;
+        (_this$delegate = this.delegate) === null || _this$delegate === void 0 || (_this$delegate$elemen = _this$delegate.elementDidMutate) === null || _this$delegate$elemen === void 0 || _this$delegate$elemen.call(_this$delegate, this.getMutationSummary());
+        return this.reset();
+      }
+    }
+
+    // Private
+
+    reset() {
+      this.mutations = [];
+    }
+    findSignificantMutations(mutations) {
+      return mutations.filter(mutation => {
+        return this.mutationIsSignificant(mutation);
+      });
+    }
+    mutationIsSignificant(mutation) {
+      if (this.nodeIsMutable(mutation.target)) {
+        return false;
+      }
+      for (const node of Array.from(this.nodesModifiedByMutation(mutation))) {
+        if (this.nodeIsSignificant(node)) return true;
+      }
+      return false;
+    }
+    nodeIsSignificant(node) {
+      return node !== this.element && !this.nodeIsMutable(node) && !nodeIsEmptyTextNode(node);
+    }
+    nodeIsMutable(node) {
+      return findClosestElementFromNode(node, {
+        matchingSelector: mutableSelector
+      });
+    }
+    nodesModifiedByMutation(mutation) {
+      const nodes = [];
+      switch (mutation.type) {
+        case "attributes":
+          if (mutation.attributeName !== mutableAttributeName) {
+            nodes.push(mutation.target);
+          }
+          break;
+        case "characterData":
+          // Changes to text nodes should consider the parent element
+          nodes.push(mutation.target.parentNode);
+          nodes.push(mutation.target);
+          break;
+        case "childList":
+          // Consider each added or removed node
+          nodes.push(...Array.from(mutation.addedNodes || []));
+          nodes.push(...Array.from(mutation.removedNodes || []));
+          break;
+      }
+      return nodes;
+    }
+    getMutationSummary() {
+      return this.getTextMutationSummary();
+    }
+    getTextMutationSummary() {
+      const {
+        additions,
+        deletions
+      } = this.getTextChangesFromCharacterData();
+      const textChanges = this.getTextChangesFromChildList();
+      Array.from(textChanges.additions).forEach(addition => {
+        if (!Array.from(additions).includes(addition)) {
+          additions.push(addition);
+        }
+      });
+      deletions.push(...Array.from(textChanges.deletions || []));
+      const summary = {};
+      const added = additions.join("");
+      if (added) {
+        summary.textAdded = added;
+      }
+      const deleted = deletions.join("");
+      if (deleted) {
+        summary.textDeleted = deleted;
+      }
+      return summary;
+    }
+    getMutationsByType(type) {
+      return Array.from(this.mutations).filter(mutation => mutation.type === type);
+    }
+    getTextChangesFromChildList() {
+      let textAdded, textRemoved;
+      const addedNodes = [];
+      const removedNodes = [];
+      Array.from(this.getMutationsByType("childList")).forEach(mutation => {
+        addedNodes.push(...Array.from(mutation.addedNodes || []));
+        removedNodes.push(...Array.from(mutation.removedNodes || []));
+      });
+      const singleBlockCommentRemoved = addedNodes.length === 0 && removedNodes.length === 1 && nodeIsBlockStartComment(removedNodes[0]);
+      if (singleBlockCommentRemoved) {
+        textAdded = [];
+        textRemoved = ["\n"];
+      } else {
+        textAdded = getTextForNodes(addedNodes);
+        textRemoved = getTextForNodes(removedNodes);
+      }
+      const additions = textAdded.filter((text, index) => text !== textRemoved[index]).map(normalizeSpaces);
+      const deletions = textRemoved.filter((text, index) => text !== textAdded[index]).map(normalizeSpaces);
+      return {
+        additions,
+        deletions
+      };
+    }
+    getTextChangesFromCharacterData() {
+      let added, removed;
+      const characterMutations = this.getMutationsByType("characterData");
+      if (characterMutations.length) {
+        const startMutation = characterMutations[0],
+          endMutation = characterMutations[characterMutations.length - 1];
+        const oldString = normalizeSpaces(startMutation.oldValue);
+        const newString = normalizeSpaces(endMutation.target.data);
+        const summarized = summarizeStringChange(oldString, newString);
+        added = summarized.added;
+        removed = summarized.removed;
+      }
+      return {
+        additions: added ? [added] : [],
+        deletions: removed ? [removed] : []
+      };
+    }
+  }
+  const getTextForNodes = function () {
+    let nodes = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : [];
+    const text = [];
+    for (const node of Array.from(nodes)) {
+      switch (node.nodeType) {
+        case Node.TEXT_NODE:
+          text.push(node.data);
+          break;
+        case Node.ELEMENT_NODE:
+          if (tagName(node) === "br") {
+            text.push("\n");
+          } else {
+            text.push(...Array.from(getTextForNodes(node.childNodes) || []));
+          }
+          break;
+      }
+    }
+    return text;
+  };
+
+  /* eslint-disable
+      no-empty,
+  */
+  class FileVerificationOperation extends Operation {
+    constructor(file) {
+      super(...arguments);
+      this.file = file;
+    }
+    perform(callback) {
+      const reader = new FileReader();
+      reader.onerror = () => callback(false);
+      reader.onload = () => {
+        reader.onerror = null;
+        try {
+          reader.abort();
+        } catch (error) {}
+        return callback(true, this.file);
+      };
+      return reader.readAsArrayBuffer(this.file);
+    }
+  }
+
+  // Each software keyboard on Android emits its own set of events and some of them can be buggy.
+  // This class detects when some buggy events are being emitted and lets know the input controller
+  // that they should be ignored.
+  class FlakyAndroidKeyboardDetector {
+    constructor(element) {
+      this.element = element;
+    }
+    shouldIgnore(event) {
+      if (!browser$1.samsungAndroid) return false;
+      this.previousEvent = this.event;
+      this.event = event;
+      this.checkSamsungKeyboardBuggyModeStart();
+      this.checkSamsungKeyboardBuggyModeEnd();
+      return this.buggyMode;
+    }
+
+    // private
+
+    // The Samsung keyboard on Android can enter a buggy state in which it emits a flurry of confused events that,
+    // if processed, corrupts the editor. The buggy mode always starts with an insertText event, right after a
+    // keydown event with for an "Unidentified" key, with the same text as the editor element, except for a few
+    // extra whitespace, or exotic utf8, characters.
+    checkSamsungKeyboardBuggyModeStart() {
+      if (this.insertingLongTextAfterUnidentifiedChar() && differsInWhitespace(this.element.innerText, this.event.data)) {
+        this.buggyMode = true;
+        this.event.preventDefault();
+      }
+    }
+
+    // The flurry of buggy events are always insertText. If we see any other type, it means it's over.
+    checkSamsungKeyboardBuggyModeEnd() {
+      if (this.buggyMode && this.event.inputType !== "insertText") {
+        this.buggyMode = false;
+      }
+    }
+    insertingLongTextAfterUnidentifiedChar() {
+      var _this$event$data;
+      return this.isBeforeInputInsertText() && this.previousEventWasUnidentifiedKeydown() && ((_this$event$data = this.event.data) === null || _this$event$data === void 0 ? void 0 : _this$event$data.length) > 50;
+    }
+    isBeforeInputInsertText() {
+      return this.event.type === "beforeinput" && this.event.inputType === "insertText";
+    }
+    previousEventWasUnidentifiedKeydown() {
+      var _this$previousEvent, _this$previousEvent2;
+      return ((_this$previousEvent = this.previousEvent) === null || _this$previousEvent === void 0 ? void 0 : _this$previousEvent.type) === "keydown" && ((_this$previousEvent2 = this.previousEvent) === null || _this$previousEvent2 === void 0 ? void 0 : _this$previousEvent2.key) === "Unidentified";
+    }
+  }
+  const differsInWhitespace = (text1, text2) => {
+    return normalize(text1) === normalize(text2);
+  };
+  const whiteSpaceNormalizerRegexp = new RegExp("(".concat(OBJECT_REPLACEMENT_CHARACTER, "|").concat(ZERO_WIDTH_SPACE, "|").concat(NON_BREAKING_SPACE, "|\\s)+"), "g");
+  const normalize = text => text.replace(whiteSpaceNormalizerRegexp, " ").trim();
+
+  class InputController extends BasicObject {
+    constructor(element) {
+      super(...arguments);
+      this.element = element;
+      this.mutationObserver = new MutationObserver(this.element);
+      this.mutationObserver.delegate = this;
+      this.flakyKeyboardDetector = new FlakyAndroidKeyboardDetector(this.element);
+      for (const eventName in this.constructor.events) {
+        handleEvent(eventName, {
+          onElement: this.element,
+          withCallback: this.handlerFor(eventName)
+        });
+      }
+    }
+    elementDidMutate(mutationSummary) {}
+    editorWillSyncDocumentView() {
+      return this.mutationObserver.stop();
+    }
+    editorDidSyncDocumentView() {
+      return this.mutationObserver.start();
+    }
+    requestRender() {
+      var _this$delegate, _this$delegate$inputC;
+      return (_this$delegate = this.delegate) === null || _this$delegate === void 0 || (_this$delegate$inputC = _this$delegate.inputControllerDidRequestRender) === null || _this$delegate$inputC === void 0 ? void 0 : _this$delegate$inputC.call(_this$delegate);
+    }
+    requestReparse() {
+      var _this$delegate2, _this$delegate2$input;
+      (_this$delegate2 = this.delegate) === null || _this$delegate2 === void 0 || (_this$delegate2$input = _this$delegate2.inputControllerDidRequestReparse) === null || _this$delegate2$input === void 0 || _this$delegate2$input.call(_this$delegate2);
+      return this.requestRender();
+    }
+    attachFiles(files) {
+      const operations = Array.from(files).map(file => new FileVerificationOperation(file));
+      return Promise.all(operations).then(files => {
+        this.handleInput(function () {
+          var _this$delegate3, _this$responder;
+          (_this$delegate3 = this.delegate) === null || _this$delegate3 === void 0 || _this$delegate3.inputControllerWillAttachFiles();
+          (_this$responder = this.responder) === null || _this$responder === void 0 || _this$responder.insertFiles(files);
+          return this.requestRender();
+        });
+      });
+    }
+
+    // Private
+
+    handlerFor(eventName) {
+      return event => {
+        if (!event.defaultPrevented) {
+          this.handleInput(() => {
+            if (!innerElementIsActive(this.element)) {
+              if (this.flakyKeyboardDetector.shouldIgnore(event)) return;
+              this.eventName = eventName;
+              this.constructor.events[eventName].call(this, event);
+            }
+          });
+        }
+      };
+    }
+    handleInput(callback) {
+      try {
+        var _this$delegate4;
+        (_this$delegate4 = this.delegate) === null || _this$delegate4 === void 0 || _this$delegate4.inputControllerWillHandleInput();
+        callback.call(this);
+      } finally {
+        var _this$delegate5;
+        (_this$delegate5 = this.delegate) === null || _this$delegate5 === void 0 || _this$delegate5.inputControllerDidHandleInput();
+      }
+    }
+    createLinkHTML(href, text) {
+      const link = callDocumentMethod("createElement", "a");
+      link.href = href;
+      link.textContent = text ? text : href;
+      return link.outerHTML;
+    }
+  }
+  _defineProperty(InputController, "events", {});
+
+  var _$codePointAt, _;
+  const {
+    browser,
+    keyNames
+  } = config;
+  let pastedFileCount = 0;
+  class Level0InputController extends InputController {
+    constructor() {
+      super(...arguments);
+      this.resetInputSummary();
+    }
+    setInputSummary() {
+      let summary = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
+      this.inputSummary.eventName = this.eventName;
+      for (const key in summary) {
+        const value = summary[key];
+        this.inputSummary[key] = value;
+      }
+      return this.inputSummary;
+    }
+    resetInputSummary() {
+      this.inputSummary = {};
+    }
+    reset() {
+      this.resetInputSummary();
+      return selectionChangeObserver.reset();
+    }
+
+    // Mutation observer delegate
+
+    elementDidMutate(mutationSummary) {
+      if (this.isComposing()) {
+        var _this$delegate, _this$delegate$inputC;
+        return (_this$delegate = this.delegate) === null || _this$delegate === void 0 || (_this$delegate$inputC = _this$delegate.inputControllerDidAllowUnhandledInput) === null || _this$delegate$inputC === void 0 ? void 0 : _this$delegate$inputC.call(_this$delegate);
+      } else {
+        return this.handleInput(function () {
+          if (this.mutationIsSignificant(mutationSummary)) {
+            if (this.mutationIsExpected(mutationSummary)) {
+              this.requestRender();
+            } else {
+              this.requestReparse();
+            }
+          }
+          return this.reset();
+        });
+      }
+    }
+    mutationIsExpected(_ref) {
+      let {
+        textAdded,
+        textDeleted
+      } = _ref;
+      if (this.inputSummary.preferDocument) {
+        return true;
+      }
+      const mutationAdditionMatchesSummary = textAdded != null ? textAdded === this.inputSummary.textAdded : !this.inputSummary.textAdded;
+      const mutationDeletionMatchesSummary = textDeleted != null ? this.inputSummary.didDelete : !this.inputSummary.didDelete;
+      const unexpectedNewlineAddition = ["\n", " \n"].includes(textAdded) && !mutationAdditionMatchesSummary;
+      const unexpectedNewlineDeletion = textDeleted === "\n" && !mutationDeletionMatchesSummary;
+      const singleUnexpectedNewline = unexpectedNewlineAddition && !unexpectedNewlineDeletion || unexpectedNewlineDeletion && !unexpectedNewlineAddition;
+      if (singleUnexpectedNewline) {
+        const range = this.getSelectedRange();
+        if (range) {
+          var _this$responder;
+          const offset = unexpectedNewlineAddition ? textAdded.replace(/\n$/, "").length || -1 : (textAdded === null || textAdded === void 0 ? void 0 : textAdded.length) || 1;
+          if ((_this$responder = this.responder) !== null && _this$responder !== void 0 && _this$responder.positionIsBlockBreak(range[1] + offset)) {
+            return true;
+          }
+        }
+      }
+      return mutationAdditionMatchesSummary && mutationDeletionMatchesSummary;
+    }
+    mutationIsSignificant(mutationSummary) {
+      var _this$compositionInpu;
+      const textChanged = Object.keys(mutationSummary).length > 0;
+      const composedEmptyString = ((_this$compositionInpu = this.compositionInput) === null || _this$compositionInpu === void 0 ? void 0 : _this$compositionInpu.getEndData()) === "";
+      return textChanged || !composedEmptyString;
+    }
+
+    // Private
+
+    getCompositionInput() {
+      if (this.isComposing()) {
+        return this.compositionInput;
+      } else {
+        this.compositionInput = new CompositionInput(this);
+      }
+    }
+    isComposing() {
+      return this.compositionInput && !this.compositionInput.isEnded();
+    }
+    deleteInDirection(direction, event) {
+      var _this$responder2;
+      if (((_this$responder2 = this.responder) === null || _this$responder2 === void 0 ? void 0 : _this$responder2.deleteInDirection(direction)) === false) {
+        if (event) {
+          event.preventDefault();
+          return this.requestRender();
+        }
+      } else {
+        return this.setInputSummary({
+          didDelete: true
+        });
+      }
+    }
+    serializeSelectionToDataTransfer(dataTransfer) {
+      var _this$responder3;
+      if (!dataTransferIsWritable(dataTransfer)) return;
+      const document = (_this$responder3 = this.responder) === null || _this$responder3 === void 0 ? void 0 : _this$responder3.getSelectedDocument().toSerializableDocument();
+      dataTransfer.setData("application/x-trix-document", JSON.stringify(document));
+      dataTransfer.setData("text/html", DocumentView.render(document).innerHTML);
+      dataTransfer.setData("text/plain", document.toString().replace(/\n$/, ""));
+      return true;
+    }
+    canAcceptDataTransfer(dataTransfer) {
+      const types = {};
+      Array.from((dataTransfer === null || dataTransfer === void 0 ? void 0 : dataTransfer.types) || []).forEach(type => {
+        types[type] = true;
+      });
+      return types.Files || types["application/x-trix-document"] || types["text/html"] || types["text/plain"];
+    }
+    getPastedHTMLUsingHiddenElement(callback) {
+      const selectedRange = this.getSelectedRange();
+      const style = {
+        position: "absolute",
+        left: "".concat(window.pageXOffset, "px"),
+        top: "".concat(window.pageYOffset, "px"),
+        opacity: 0
+      };
+      const element = makeElement({
+        style,
+        tagName: "div",
+        editable: true
+      });
+      getDocumentProperty("body").appendChild(element);
+      element.focus();
+      return requestAnimationFrame(() => {
+        const html = element.innerHTML;
+        removeNode(element);
+        this.setSelectedRange(selectedRange);
+        return callback(html);
+      });
+    }
+  }
+  _defineProperty(Level0InputController, "events", {
+    keydown(event) {
+      if (!this.isComposing()) {
+        this.resetInputSummary();
+      }
+      this.inputSummary.didInput = true;
+      const keyName = keyNames[event.keyCode];
+      if (keyName) {
+        var _context2;
+        let context = this.keys;
+        ["ctrl", "alt", "shift", "meta"].forEach(modifier => {
+          if (event["".concat(modifier, "Key")]) {
+            var _context;
+            if (modifier === "ctrl") {
+              modifier = "control";
+            }
+            context = (_context = context) === null || _context === void 0 ? void 0 : _context[modifier];
+          }
+        });
+        if (((_context2 = context) === null || _context2 === void 0 ? void 0 : _context2[keyName]) != null) {
+          this.setInputSummary({
+            keyName
+          });
+          selectionChangeObserver.reset();
+          context[keyName].call(this, event);
+        }
+      }
+      if (keyEventIsKeyboardCommand(event)) {
+        const character = String.fromCharCode(event.keyCode).toLowerCase();
+        if (character) {
+          var _this$delegate3;
+          const keys = ["alt", "shift"].map(modifier => {
+            if (event["".concat(modifier, "Key")]) {
+              return modifier;
+            }
+          }).filter(key => key);
+          keys.push(character);
+          if ((_this$delegate3 = this.delegate) !== null && _this$delegate3 !== void 0 && _this$delegate3.inputControllerDidReceiveKeyboardCommand(keys)) {
+            event.preventDefault();
+          }
+        }
+      }
+    },
+    keypress(event) {
+      if (this.inputSummary.eventName != null) return;
+      if (event.metaKey) return;
+      if (event.ctrlKey && !event.altKey) return;
+      const string = stringFromKeyEvent(event);
+      if (string) {
+        var _this$delegate4, _this$responder9;
+        (_this$delegate4 = this.delegate) === null || _this$delegate4 === void 0 || _this$delegate4.inputControllerWillPerformTyping();
+        (_this$responder9 = this.responder) === null || _this$responder9 === void 0 || _this$responder9.insertString(string);
+        return this.setInputSummary({
+          textAdded: string,
+          didDelete: this.selectionIsExpanded()
+        });
+      }
+    },
+    textInput(event) {
+      // Handle autocapitalization
+      const {
+        data
+      } = event;
+      const {
+        textAdded
+      } = this.inputSummary;
+      if (textAdded && textAdded !== data && textAdded.toUpperCase() === data) {
+        var _this$responder0;
+        const range = this.getSelectedRange();
+        this.setSelectedRange([range[0], range[1] + textAdded.length]);
+        (_this$responder0 = this.responder) === null || _this$responder0 === void 0 || _this$responder0.insertString(data);
+        this.setInputSummary({
+          textAdded: data
+        });
+        return this.setSelectedRange(range);
+      }
+    },
+    dragenter(event) {
+      event.preventDefault();
+    },
+    dragstart(event) {
+      var _this$delegate5, _this$delegate5$input;
+      this.serializeSelectionToDataTransfer(event.dataTransfer);
+      this.draggedRange = this.getSelectedRange();
+      return (_this$delegate5 = this.delegate) === null || _this$delegate5 === void 0 || (_this$delegate5$input = _this$delegate5.inputControllerDidStartDrag) === null || _this$delegate5$input === void 0 ? void 0 : _this$delegate5$input.call(_this$delegate5);
+    },
+    dragover(event) {
+      if (this.draggedRange || this.canAcceptDataTransfer(event.dataTransfer)) {
+        event.preventDefault();
+        const draggingPoint = {
+          x: event.clientX,
+          y: event.clientY
+        };
+        if (!objectsAreEqual(draggingPoint, this.draggingPoint)) {
+          var _this$delegate6, _this$delegate6$input;
+          this.draggingPoint = draggingPoint;
+          return (_this$delegate6 = this.delegate) === null || _this$delegate6 === void 0 || (_this$delegate6$input = _this$delegate6.inputControllerDidReceiveDragOverPoint) === null || _this$delegate6$input === void 0 ? void 0 : _this$delegate6$input.call(_this$delegate6, this.draggingPoint);
+        }
+      }
+    },
+    dragend(event) {
+      var _this$delegate7, _this$delegate7$input;
+      (_this$delegate7 = this.delegate) === null || _this$delegate7 === void 0 || (_this$delegate7$input = _this$delegate7.inputControllerDidCancelDrag) === null || _this$delegate7$input === void 0 || _this$delegate7$input.call(_this$delegate7);
+      this.draggedRange = null;
+      this.draggingPoint = null;
+    },
+    drop(event) {
+      var _event$dataTransfer, _this$responder1;
+      event.preventDefault();
+      const files = (_event$dataTransfer = event.dataTransfer) === null || _event$dataTransfer === void 0 ? void 0 : _event$dataTransfer.files;
+      const documentJSON = event.dataTransfer.getData("application/x-trix-document");
+      const point = {
+        x: event.clientX,
+        y: event.clientY
+      };
+      (_this$responder1 = this.responder) === null || _this$responder1 === void 0 || _this$responder1.setLocationRangeFromPointRange(point);
+      if (files !== null && files !== void 0 && files.length) {
+        this.attachFiles(files);
+      } else if (this.draggedRange) {
+        var _this$delegate8, _this$responder10;
+        (_this$delegate8 = this.delegate) === null || _this$delegate8 === void 0 || _this$delegate8.inputControllerWillMoveText();
+        (_this$responder10 = this.responder) === null || _this$responder10 === void 0 || _this$responder10.moveTextFromRange(this.draggedRange);
+        this.draggedRange = null;
+        this.requestRender();
+      } else if (documentJSON) {
+        var _this$responder11;
+        const document = Document.fromJSONString(documentJSON);
+        (_this$responder11 = this.responder) === null || _this$responder11 === void 0 || _this$responder11.insertDocument(document);
+        this.requestRender();
+      }
+      this.draggedRange = null;
+      this.draggingPoint = null;
+    },
+    cut(event) {
+      var _this$responder12;
+      if ((_this$responder12 = this.responder) !== null && _this$responder12 !== void 0 && _this$responder12.selectionIsExpanded()) {
+        var _this$delegate9;
+        if (this.serializeSelectionToDataTransfer(event.clipboardData)) {
+          event.preventDefault();
+        }
+        (_this$delegate9 = this.delegate) === null || _this$delegate9 === void 0 || _this$delegate9.inputControllerWillCutText();
+        this.deleteInDirection("backward");
+        if (event.defaultPrevented) {
+          return this.requestRender();
+        }
+      }
+    },
+    copy(event) {
+      var _this$responder13;
+      if ((_this$responder13 = this.responder) !== null && _this$responder13 !== void 0 && _this$responder13.selectionIsExpanded()) {
+        if (this.serializeSelectionToDataTransfer(event.clipboardData)) {
+          event.preventDefault();
+        }
+      }
+    },
+    paste(event) {
+      const clipboard = event.clipboardData || event.testClipboardData;
+      const paste = {
+        clipboard
+      };
+      if (!clipboard || pasteEventIsCrippledSafariHTMLPaste(event)) {
+        this.getPastedHTMLUsingHiddenElement(html => {
+          var _this$delegate0, _this$responder14, _this$delegate1;
+          paste.type = "text/html";
+          paste.html = html;
+          (_this$delegate0 = this.delegate) === null || _this$delegate0 === void 0 || _this$delegate0.inputControllerWillPaste(paste);
+          (_this$responder14 = this.responder) === null || _this$responder14 === void 0 || _this$responder14.insertHTML(paste.html);
+          this.requestRender();
+          return (_this$delegate1 = this.delegate) === null || _this$delegate1 === void 0 ? void 0 : _this$delegate1.inputControllerDidPaste(paste);
+        });
+        return;
+      }
+      const href = clipboard.getData("URL");
+      const html = clipboard.getData("text/html");
+      const name = clipboard.getData("public.url-name");
+      if (href) {
+        var _this$delegate10, _this$responder15, _this$delegate11;
+        let string;
+        paste.type = "text/html";
+        if (name) {
+          string = squishBreakableWhitespace(name).trim();
+        } else {
+          string = href;
+        }
+        paste.html = this.createLinkHTML(href, string);
+        (_this$delegate10 = this.delegate) === null || _this$delegate10 === void 0 || _this$delegate10.inputControllerWillPaste(paste);
+        this.setInputSummary({
+          textAdded: string,
+          didDelete: this.selectionIsExpanded()
+        });
+        (_this$responder15 = this.responder) === null || _this$responder15 === void 0 || _this$responder15.insertHTML(paste.html);
+        this.requestRender();
+        (_this$delegate11 = this.delegate) === null || _this$delegate11 === void 0 || _this$delegate11.inputControllerDidPaste(paste);
+      } else if (dataTransferIsPlainText(clipboard)) {
+        var _this$delegate12, _this$responder16, _this$delegate13;
+        paste.type = "text/plain";
+        paste.string = clipboard.getData("text/plain");
+        (_this$delegate12 = this.delegate) === null || _this$delegate12 === void 0 || _this$delegate12.inputControllerWillPaste(paste);
+        this.setInputSummary({
+          textAdded: paste.string,
+          didDelete: this.selectionIsExpanded()
+        });
+        (_this$responder16 = this.responder) === null || _this$responder16 === void 0 || _this$responder16.insertString(paste.string);
+        this.requestRender();
+        (_this$delegate13 = this.delegate) === null || _this$delegate13 === void 0 || _this$delegate13.inputControllerDidPaste(paste);
+      } else if (html) {
+        var _this$delegate14, _this$responder17, _this$delegate15;
+        paste.type = "text/html";
+        paste.html = html;
+        (_this$delegate14 = this.delegate) === null || _this$delegate14 === void 0 || _this$delegate14.inputControllerWillPaste(paste);
+        (_this$responder17 = this.responder) === null || _this$responder17 === void 0 || _this$responder17.insertHTML(paste.html);
+        this.requestRender();
+        (_this$delegate15 = this.delegate) === null || _this$delegate15 === void 0 || _this$delegate15.inputControllerDidPaste(paste);
+      } else if (Array.from(clipboard.types).includes("Files")) {
+        var _clipboard$items, _clipboard$items$getA;
+        const file = (_clipboard$items = clipboard.items) === null || _clipboard$items === void 0 || (_clipboard$items = _clipboard$items[0]) === null || _clipboard$items === void 0 || (_clipboard$items$getA = _clipboard$items.getAsFile) === null || _clipboard$items$getA === void 0 ? void 0 : _clipboard$items$getA.call(_clipboard$items);
+        if (file) {
+          var _this$delegate16, _this$responder18, _this$delegate17;
+          const extension = extensionForFile(file);
+          if (!file.name && extension) {
+            file.name = "pasted-file-".concat(++pastedFileCount, ".").concat(extension);
+          }
+          paste.type = "File";
+          paste.file = file;
+          (_this$delegate16 = this.delegate) === null || _this$delegate16 === void 0 || _this$delegate16.inputControllerWillAttachFiles();
+          (_this$responder18 = this.responder) === null || _this$responder18 === void 0 || _this$responder18.insertFile(paste.file);
+          this.requestRender();
+          (_this$delegate17 = this.delegate) === null || _this$delegate17 === void 0 || _this$delegate17.inputControllerDidPaste(paste);
+        }
+      }
+      event.preventDefault();
+    },
+    compositionstart(event) {
+      return this.getCompositionInput().start(event.data);
+    },
+    compositionupdate(event) {
+      return this.getCompositionInput().update(event.data);
+    },
+    compositionend(event) {
+      return this.getCompositionInput().end(event.data);
+    },
+    beforeinput(event) {
+      this.inputSummary.didInput = true;
+    },
+    input(event) {
+      this.inputSummary.didInput = true;
+      return event.stopPropagation();
+    }
+  });
+  _defineProperty(Level0InputController, "keys", {
+    backspace(event) {
+      var _this$delegate18;
+      (_this$delegate18 = this.delegate) === null || _this$delegate18 === void 0 || _this$delegate18.inputControllerWillPerformTyping();
+      return this.deleteInDirection("backward", event);
+    },
+    delete(event) {
+      var _this$delegate19;
+      (_this$delegate19 = this.delegate) === null || _this$delegate19 === void 0 || _this$delegate19.inputControllerWillPerformTyping();
+      return this.deleteInDirection("forward", event);
+    },
+    return(event) {
+      var _this$delegate20, _this$responder19;
+      this.setInputSummary({
+        preferDocument: true
+      });
+      (_this$delegate20 = this.delegate) === null || _this$delegate20 === void 0 || _this$delegate20.inputControllerWillPerformTyping();
+      return (_this$responder19 = this.responder) === null || _this$responder19 === void 0 ? void 0 : _this$responder19.insertLineBreak();
+    },
+    tab(event) {
+      var _this$responder20;
+      if ((_this$responder20 = this.responder) !== null && _this$responder20 !== void 0 && _this$responder20.canIncreaseNestingLevel()) {
+        var _this$responder21;
+        (_this$responder21 = this.responder) === null || _this$responder21 === void 0 || _this$responder21.increaseNestingLevel();
+        this.requestRender();
+        event.preventDefault();
+      }
+    },
+    left(event) {
+      if (this.selectionIsInCursorTarget()) {
+        var _this$responder22;
+        event.preventDefault();
+        return (_this$responder22 = this.responder) === null || _this$responder22 === void 0 ? void 0 : _this$responder22.moveCursorInDirection("backward");
+      }
+    },
+    right(event) {
+      if (this.selectionIsInCursorTarget()) {
+        var _this$responder23;
+        event.preventDefault();
+        return (_this$responder23 = this.responder) === null || _this$responder23 === void 0 ? void 0 : _this$responder23.moveCursorInDirection("forward");
+      }
+    },
+    control: {
+      d(event) {
+        var _this$delegate21;
+        (_this$delegate21 = this.delegate) === null || _this$delegate21 === void 0 || _this$delegate21.inputControllerWillPerformTyping();
+        return this.deleteInDirection("forward", event);
+      },
+      h(event) {
+        var _this$delegate22;
+        (_this$delegate22 = this.delegate) === null || _this$delegate22 === void 0 || _this$delegate22.inputControllerWillPerformTyping();
+        return this.deleteInDirection("backward", event);
+      },
+      o(event) {
+        var _this$delegate23, _this$responder24;
+        event.preventDefault();
+        (_this$delegate23 = this.delegate) === null || _this$delegate23 === void 0 || _this$delegate23.inputControllerWillPerformTyping();
+        (_this$responder24 = this.responder) === null || _this$responder24 === void 0 || _this$responder24.insertString("\n", {
+          updatePosition: false
+        });
+        return this.requestRender();
+      }
+    },
+    shift: {
+      return(event) {
+        var _this$delegate24, _this$responder25;
+        (_this$delegate24 = this.delegate) === null || _this$delegate24 === void 0 || _this$delegate24.inputControllerWillPerformTyping();
+        (_this$responder25 = this.responder) === null || _this$responder25 === void 0 || _this$responder25.insertString("\n");
+        this.requestRender();
+        event.preventDefault();
+      },
+      tab(event) {
+        var _this$responder26;
+        if ((_this$responder26 = this.responder) !== null && _this$responder26 !== void 0 && _this$responder26.canDecreaseNestingLevel()) {
+          var _this$responder27;
+          (_this$responder27 = this.responder) === null || _this$responder27 === void 0 || _this$responder27.decreaseNestingLevel();
+          this.requestRender();
+          event.preventDefault();
+        }
+      },
+      left(event) {
+        if (this.selectionIsInCursorTarget()) {
+          event.preventDefault();
+          return this.expandSelectionInDirection("backward");
+        }
+      },
+      right(event) {
+        if (this.selectionIsInCursorTarget()) {
+          event.preventDefault();
+          return this.expandSelectionInDirection("forward");
+        }
+      }
+    },
+    alt: {
+      backspace(event) {
+        var _this$delegate25;
+        this.setInputSummary({
+          preferDocument: false
+        });
+        return (_this$delegate25 = this.delegate) === null || _this$delegate25 === void 0 ? void 0 : _this$delegate25.inputControllerWillPerformTyping();
+      }
+    },
+    meta: {
+      backspace(event) {
+        var _this$delegate26;
+        this.setInputSummary({
+          preferDocument: false
+        });
+        return (_this$delegate26 = this.delegate) === null || _this$delegate26 === void 0 ? void 0 : _this$delegate26.inputControllerWillPerformTyping();
+      }
+    }
+  });
+  Level0InputController.proxyMethod("responder?.getSelectedRange");
+  Level0InputController.proxyMethod("responder?.setSelectedRange");
+  Level0InputController.proxyMethod("responder?.expandSelectionInDirection");
+  Level0InputController.proxyMethod("responder?.selectionIsInCursorTarget");
+  Level0InputController.proxyMethod("responder?.selectionIsExpanded");
+  const extensionForFile = file => {
+    var _file$type;
+    return (_file$type = file.type) === null || _file$type === void 0 || (_file$type = _file$type.match(/\/(\w+)$/)) === null || _file$type === void 0 ? void 0 : _file$type[1];
+  };
+  const hasStringCodePointAt = !!((_$codePointAt = (_ = " ").codePointAt) !== null && _$codePointAt !== void 0 && _$codePointAt.call(_, 0));
+  const stringFromKeyEvent = function (event) {
+    if (event.key && hasStringCodePointAt && event.key.codePointAt(0) === event.keyCode) {
+      return event.key;
+    } else {
+      let code;
+      if (event.which === null) {
+        code = event.keyCode;
+      } else if (event.which !== 0 && event.charCode !== 0) {
+        code = event.charCode;
+      }
+      if (code != null && keyNames[code] !== "escape") {
+        return UTF16String.fromCodepoints([code]).toString();
+      }
+    }
+  };
+  const pasteEventIsCrippledSafariHTMLPaste = function (event) {
+    const paste = event.clipboardData;
+    if (paste) {
+      if (paste.types.includes("text/html")) {
+        // Answer is yes if there's any possibility of Paste and Match Style in Safari,
+        // which is nearly impossible to detect confidently: https://bugs.webkit.org/show_bug.cgi?id=174165
+        for (const type of paste.types) {
+          const hasPasteboardFlavor = /^CorePasteboardFlavorType/.test(type);
+          const hasReadableDynamicData = /^dyn\./.test(type) && paste.getData(type);
+          const mightBePasteAndMatchStyle = hasPasteboardFlavor || hasReadableDynamicData;
+          if (mightBePasteAndMatchStyle) {
+            return true;
+          }
+        }
+        return false;
+      } else {
+        const isExternalHTMLPaste = paste.types.includes("com.apple.webarchive");
+        const isExternalRichTextPaste = paste.types.includes("com.apple.flat-rtfd");
+        return isExternalHTMLPaste || isExternalRichTextPaste;
+      }
+    }
+  };
+  class CompositionInput extends BasicObject {
+    constructor(inputController) {
+      super(...arguments);
+      this.inputController = inputController;
+      this.responder = this.inputController.responder;
+      this.delegate = this.inputController.delegate;
+      this.inputSummary = this.inputController.inputSummary;
+      this.data = {};
+    }
+    start(data) {
+      this.data.start = data;
+      if (this.isSignificant()) {
+        var _this$responder5;
+        if (this.inputSummary.eventName === "keypress" && this.inputSummary.textAdded) {
+          var _this$responder4;
+          (_this$responder4 = this.responder) === null || _this$responder4 === void 0 || _this$responder4.deleteInDirection("left");
+        }
+        if (!this.selectionIsExpanded()) {
+          this.insertPlaceholder();
+          this.requestRender();
+        }
+        this.range = (_this$responder5 = this.responder) === null || _this$responder5 === void 0 ? void 0 : _this$responder5.getSelectedRange();
+      }
+    }
+    update(data) {
+      this.data.update = data;
+      if (this.isSignificant()) {
+        const range = this.selectPlaceholder();
+        if (range) {
+          this.forgetPlaceholder();
+          this.range = range;
+        }
+      }
+    }
+    end(data) {
+      this.data.end = data;
+      if (this.isSignificant()) {
+        this.forgetPlaceholder();
+        if (this.canApplyToDocument()) {
+          var _this$delegate2, _this$responder6, _this$responder7, _this$responder8;
+          this.setInputSummary({
+            preferDocument: true,
+            didInput: false
+          });
+          (_this$delegate2 = this.delegate) === null || _this$delegate2 === void 0 || _this$delegate2.inputControllerWillPerformTyping();
+          (_this$responder6 = this.responder) === null || _this$responder6 === void 0 || _this$responder6.setSelectedRange(this.range);
+          (_this$responder7 = this.responder) === null || _this$responder7 === void 0 || _this$responder7.insertString(this.data.end);
+          return (_this$responder8 = this.responder) === null || _this$responder8 === void 0 ? void 0 : _this$responder8.setSelectedRange(this.range[0] + this.data.end.length);
+        } else if (this.data.start != null || this.data.update != null) {
+          this.requestReparse();
+          return this.inputController.reset();
+        }
+      } else {
+        return this.inputController.reset();
+      }
+    }
+    getEndData() {
+      return this.data.end;
+    }
+    isEnded() {
+      return this.getEndData() != null;
+    }
+    isSignificant() {
+      if (browser.composesExistingText) {
+        return this.inputSummary.didInput;
+      } else {
+        return true;
+      }
+    }
+
+    // Private
+
+    canApplyToDocument() {
+      var _this$data$start, _this$data$end;
+      return ((_this$data$start = this.data.start) === null || _this$data$start === void 0 ? void 0 : _this$data$start.length) === 0 && ((_this$data$end = this.data.end) === null || _this$data$end === void 0 ? void 0 : _this$data$end.length) > 0 && this.range;
+    }
+  }
+  CompositionInput.proxyMethod("inputController.setInputSummary");
+  CompositionInput.proxyMethod("inputController.requestRender");
+  CompositionInput.proxyMethod("inputController.requestReparse");
+  CompositionInput.proxyMethod("responder?.selectionIsExpanded");
+  CompositionInput.proxyMethod("responder?.insertPlaceholder");
+  CompositionInput.proxyMethod("responder?.selectPlaceholder");
+  CompositionInput.proxyMethod("responder?.forgetPlaceholder");
+
+  class Level2InputController extends InputController {
+    constructor() {
+      super(...arguments);
+      this.render = this.render.bind(this);
+    }
+    elementDidMutate() {
+      if (this.scheduledRender) {
+        if (this.composing) {
+          var _this$delegate, _this$delegate$inputC;
+          return (_this$delegate = this.delegate) === null || _this$delegate === void 0 || (_this$delegate$inputC = _this$delegate.inputControllerDidAllowUnhandledInput) === null || _this$delegate$inputC === void 0 ? void 0 : _this$delegate$inputC.call(_this$delegate);
+        }
+      } else {
+        return this.reparse();
+      }
+    }
+    scheduleRender() {
+      return this.scheduledRender ? this.scheduledRender : this.scheduledRender = requestAnimationFrame(this.render);
+    }
+    render() {
+      var _this$afterRender;
+      cancelAnimationFrame(this.scheduledRender);
+      this.scheduledRender = null;
+      if (!this.composing) {
+        var _this$delegate2;
+        (_this$delegate2 = this.delegate) === null || _this$delegate2 === void 0 || _this$delegate2.render();
+      }
+      (_this$afterRender = this.afterRender) === null || _this$afterRender === void 0 || _this$afterRender.call(this);
+      this.afterRender = null;
+    }
+    reparse() {
+      var _this$delegate3;
+      return (_this$delegate3 = this.delegate) === null || _this$delegate3 === void 0 ? void 0 : _this$delegate3.reparse();
+    }
+
+    // Responder helpers
+
+    insertString() {
+      var _this$delegate4;
+      let string = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : "";
+      let options = arguments.length > 1 ? arguments[1] : undefined;
+      (_this$delegate4 = this.delegate) === null || _this$delegate4 === void 0 || _this$delegate4.inputControllerWillPerformTyping();
+      return this.withTargetDOMRange(function () {
+        var _this$responder;
+        return (_this$responder = this.responder) === null || _this$responder === void 0 ? void 0 : _this$responder.insertString(string, options);
+      });
+    }
+    toggleAttributeIfSupported(attributeName) {
+      if (getAllAttributeNames().includes(attributeName)) {
+        var _this$delegate5;
+        (_this$delegate5 = this.delegate) === null || _this$delegate5 === void 0 || _this$delegate5.inputControllerWillPerformFormatting(attributeName);
+        return this.withTargetDOMRange(function () {
+          var _this$responder2;
+          return (_this$responder2 = this.responder) === null || _this$responder2 === void 0 ? void 0 : _this$responder2.toggleCurrentAttribute(attributeName);
+        });
+      }
+    }
+    activateAttributeIfSupported(attributeName, value) {
+      if (getAllAttributeNames().includes(attributeName)) {
+        var _this$delegate6;
+        (_this$delegate6 = this.delegate) === null || _this$delegate6 === void 0 || _this$delegate6.inputControllerWillPerformFormatting(attributeName);
+        return this.withTargetDOMRange(function () {
+          var _this$responder3;
+          return (_this$responder3 = this.responder) === null || _this$responder3 === void 0 ? void 0 : _this$responder3.setCurrentAttribute(attributeName, value);
+        });
+      }
+    }
+    deleteInDirection(direction) {
+      let {
+        recordUndoEntry
+      } = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {
+        recordUndoEntry: true
+      };
+      if (recordUndoEntry) {
+        var _this$delegate7;
+        (_this$delegate7 = this.delegate) === null || _this$delegate7 === void 0 || _this$delegate7.inputControllerWillPerformTyping();
+      }
+      const perform = () => {
+        var _this$responder4;
+        return (_this$responder4 = this.responder) === null || _this$responder4 === void 0 ? void 0 : _this$responder4.deleteInDirection(direction);
+      };
+      const domRange = this.getTargetDOMRange({
+        minLength: this.composing ? 1 : 2
+      });
+      if (domRange) {
+        return this.withTargetDOMRange(domRange, perform);
+      } else {
+        return perform();
+      }
+    }
+
+    // Selection helpers
+
+    withTargetDOMRange(domRange, fn) {
+      if (typeof domRange === "function") {
+        fn = domRange;
+        domRange = this.getTargetDOMRange();
+      }
+      if (domRange) {
+        var _this$responder5;
+        return (_this$responder5 = this.responder) === null || _this$responder5 === void 0 ? void 0 : _this$responder5.withTargetDOMRange(domRange, fn.bind(this));
+      } else {
+        selectionChangeObserver.reset();
+        return fn.call(this);
+      }
+    }
+    getTargetDOMRange() {
+      var _this$event$getTarget, _this$event;
+      let {
+        minLength
+      } = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {
+        minLength: 0
+      };
+      const targetRanges = (_this$event$getTarget = (_this$event = this.event).getTargetRanges) === null || _this$event$getTarget === void 0 ? void 0 : _this$event$getTarget.call(_this$event);
+      if (targetRanges) {
+        if (targetRanges.length) {
+          const domRange = staticRangeToRange(targetRanges[0]);
+          if (minLength === 0 || domRange.toString().length >= minLength) {
+            return domRange;
+          }
+        }
+      }
+    }
+    withEvent(event, fn) {
+      let result;
+      this.event = event;
+      try {
+        result = fn.call(this);
+      } finally {
+        this.event = null;
+      }
+      return result;
+    }
+  }
+  _defineProperty(Level2InputController, "events", {
+    keydown(event) {
+      if (keyEventIsKeyboardCommand(event)) {
+        var _this$delegate8;
+        const command = keyboardCommandFromKeyEvent(event);
+        if ((_this$delegate8 = this.delegate) !== null && _this$delegate8 !== void 0 && _this$delegate8.inputControllerDidReceiveKeyboardCommand(command)) {
+          event.preventDefault();
+        }
+      } else {
+        let name = event.key;
+        if (event.altKey) {
+          name += "+Alt";
+        }
+        if (event.shiftKey) {
+          name += "+Shift";
+        }
+        const handler = this.constructor.keys[name];
+        if (handler) {
+          return this.withEvent(event, handler);
+        }
+      }
+    },
+    // Handle paste event to work around beforeinput.insertFromPaste browser bugs.
+    // Safe to remove each condition once fixed upstream.
+    paste(event) {
+      var _event$clipboardData;
+      // https://bugs.webkit.org/show_bug.cgi?id=194921
+      let paste;
+      const href = (_event$clipboardData = event.clipboardData) === null || _event$clipboardData === void 0 ? void 0 : _event$clipboardData.getData("URL");
+      if (pasteEventHasFilesOnly(event)) {
+        event.preventDefault();
+        return this.attachFiles(event.clipboardData.files);
+
+        // https://bugs.chromium.org/p/chromium/issues/detail?id=934448
+      } else if (pasteEventHasPlainTextOnly(event)) {
+        var _this$delegate9, _this$responder6, _this$delegate0;
+        event.preventDefault();
+        paste = {
+          type: "text/plain",
+          string: event.clipboardData.getData("text/plain")
+        };
+        (_this$delegate9 = this.delegate) === null || _this$delegate9 === void 0 || _this$delegate9.inputControllerWillPaste(paste);
+        (_this$responder6 = this.responder) === null || _this$responder6 === void 0 || _this$responder6.insertString(paste.string);
+        this.render();
+        return (_this$delegate0 = this.delegate) === null || _this$delegate0 === void 0 ? void 0 : _this$delegate0.inputControllerDidPaste(paste);
+
+        // https://bugs.webkit.org/show_bug.cgi?id=196702
+      } else if (href) {
+        var _this$delegate1, _this$responder7, _this$delegate10;
+        event.preventDefault();
+        paste = {
+          type: "text/html",
+          html: this.createLinkHTML(href)
+        };
+        (_this$delegate1 = this.delegate) === null || _this$delegate1 === void 0 || _this$delegate1.inputControllerWillPaste(paste);
+        (_this$responder7 = this.responder) === null || _this$responder7 === void 0 || _this$responder7.insertHTML(paste.html);
+        this.render();
+        return (_this$delegate10 = this.delegate) === null || _this$delegate10 === void 0 ? void 0 : _this$delegate10.inputControllerDidPaste(paste);
+      }
+    },
+    beforeinput(event) {
+      const handler = this.constructor.inputTypes[event.inputType];
+      const immmediateRender = shouldRenderInmmediatelyToDealWithIOSDictation(event);
+      if (handler) {
+        this.withEvent(event, handler);
+        if (!immmediateRender) {
+          this.scheduleRender();
+        }
+      }
+      if (immmediateRender) {
+        this.render();
+      }
+    },
+    input(event) {
+      selectionChangeObserver.reset();
+    },
+    dragstart(event) {
+      var _this$responder8;
+      if ((_this$responder8 = this.responder) !== null && _this$responder8 !== void 0 && _this$responder8.selectionContainsAttachments()) {
+        var _this$responder9;
+        event.dataTransfer.setData("application/x-trix-dragging", true);
+        this.dragging = {
+          range: (_this$responder9 = this.responder) === null || _this$responder9 === void 0 ? void 0 : _this$responder9.getSelectedRange(),
+          point: pointFromEvent(event)
+        };
+      }
+    },
+    dragenter(event) {
+      if (dragEventHasFiles(event)) {
+        event.preventDefault();
+      }
+    },
+    dragover(event) {
+      if (this.dragging) {
+        event.preventDefault();
+        const point = pointFromEvent(event);
+        if (!objectsAreEqual(point, this.dragging.point)) {
+          var _this$responder0;
+          this.dragging.point = point;
+          return (_this$responder0 = this.responder) === null || _this$responder0 === void 0 ? void 0 : _this$responder0.setLocationRangeFromPointRange(point);
+        }
+      } else if (dragEventHasFiles(event)) {
+        event.preventDefault();
+      }
+    },
+    drop(event) {
+      if (this.dragging) {
+        var _this$delegate11, _this$responder1;
+        event.preventDefault();
+        (_this$delegate11 = this.delegate) === null || _this$delegate11 === void 0 || _this$delegate11.inputControllerWillMoveText();
+        (_this$responder1 = this.responder) === null || _this$responder1 === void 0 || _this$responder1.moveTextFromRange(this.dragging.range);
+        this.dragging = null;
+        return this.scheduleRender();
+      } else if (dragEventHasFiles(event)) {
+        var _this$responder10;
+        event.preventDefault();
+        const point = pointFromEvent(event);
+        (_this$responder10 = this.responder) === null || _this$responder10 === void 0 || _this$responder10.setLocationRangeFromPointRange(point);
+        return this.attachFiles(event.dataTransfer.files);
+      }
+    },
+    dragend() {
+      if (this.dragging) {
+        var _this$responder11;
+        (_this$responder11 = this.responder) === null || _this$responder11 === void 0 || _this$responder11.setSelectedRange(this.dragging.range);
+        this.dragging = null;
+      }
+    },
+    compositionend(event) {
+      if (this.composing) {
+        this.composing = false;
+        if (!browser$1.recentAndroid) this.scheduleRender();
+      }
+    }
+  });
+  _defineProperty(Level2InputController, "keys", {
+    ArrowLeft() {
+      var _this$responder12;
+      if ((_this$responder12 = this.responder) !== null && _this$responder12 !== void 0 && _this$responder12.shouldManageMovingCursorInDirection("backward")) {
+        var _this$responder13;
+        this.event.preventDefault();
+        return (_this$responder13 = this.responder) === null || _this$responder13 === void 0 ? void 0 : _this$responder13.moveCursorInDirection("backward");
+      }
+    },
+    ArrowRight() {
+      var _this$responder14;
+      if ((_this$responder14 = this.responder) !== null && _this$responder14 !== void 0 && _this$responder14.shouldManageMovingCursorInDirection("forward")) {
+        var _this$responder15;
+        this.event.preventDefault();
+        return (_this$responder15 = this.responder) === null || _this$responder15 === void 0 ? void 0 : _this$responder15.moveCursorInDirection("forward");
+      }
+    },
+    Backspace() {
+      var _this$responder16;
+      if ((_this$responder16 = this.responder) !== null && _this$responder16 !== void 0 && _this$responder16.shouldManageDeletingInDirection("backward")) {
+        var _this$delegate12, _this$responder17;
+        this.event.preventDefault();
+        (_this$delegate12 = this.delegate) === null || _this$delegate12 === void 0 || _this$delegate12.inputControllerWillPerformTyping();
+        (_this$responder17 = this.responder) === null || _this$responder17 === void 0 || _this$responder17.deleteInDirection("backward");
+        return this.render();
+      }
+    },
+    Tab() {
+      var _this$responder18;
+      if ((_this$responder18 = this.responder) !== null && _this$responder18 !== void 0 && _this$responder18.canIncreaseNestingLevel()) {
+        var _this$responder19;
+        this.event.preventDefault();
+        (_this$responder19 = this.responder) === null || _this$responder19 === void 0 || _this$responder19.increaseNestingLevel();
+        return this.render();
+      }
+    },
+    "Tab+Shift"() {
+      var _this$responder20;
+      if ((_this$responder20 = this.responder) !== null && _this$responder20 !== void 0 && _this$responder20.canDecreaseNestingLevel()) {
+        var _this$responder21;
+        this.event.preventDefault();
+        (_this$responder21 = this.responder) === null || _this$responder21 === void 0 || _this$responder21.decreaseNestingLevel();
+        return this.render();
+      }
+    }
+  });
+  _defineProperty(Level2InputController, "inputTypes", {
+    deleteByComposition() {
+      return this.deleteInDirection("backward", {
+        recordUndoEntry: false
+      });
+    },
+    deleteByCut() {
+      return this.deleteInDirection("backward");
+    },
+    deleteByDrag() {
+      this.event.preventDefault();
+      return this.withTargetDOMRange(function () {
+        var _this$responder22;
+        this.deleteByDragRange = (_this$responder22 = this.responder) === null || _this$responder22 === void 0 ? void 0 : _this$responder22.getSelectedRange();
+      });
+    },
+    deleteCompositionText() {
+      return this.deleteInDirection("backward", {
+        recordUndoEntry: false
+      });
+    },
+    deleteContent() {
+      return this.deleteInDirection("backward");
+    },
+    deleteContentBackward() {
+      return this.deleteInDirection("backward");
+    },
+    deleteContentForward() {
+      return this.deleteInDirection("forward");
+    },
+    deleteEntireSoftLine() {
+      return this.deleteInDirection("forward");
+    },
+    deleteHardLineBackward() {
+      return this.deleteInDirection("backward");
+    },
+    deleteHardLineForward() {
+      return this.deleteInDirection("forward");
+    },
+    deleteSoftLineBackward() {
+      return this.deleteInDirection("backward");
+    },
+    deleteSoftLineForward() {
+      return this.deleteInDirection("forward");
+    },
+    deleteWordBackward() {
+      return this.deleteInDirection("backward");
+    },
+    deleteWordForward() {
+      return this.deleteInDirection("forward");
+    },
+    formatBackColor() {
+      return this.activateAttributeIfSupported("backgroundColor", this.event.data);
+    },
+    formatBold() {
+      return this.toggleAttributeIfSupported("bold");
+    },
+    formatFontColor() {
+      return this.activateAttributeIfSupported("color", this.event.data);
+    },
+    formatFontName() {
+      return this.activateAttributeIfSupported("font", this.event.data);
+    },
+    formatIndent() {
+      var _this$responder23;
+      if ((_this$responder23 = this.responder) !== null && _this$responder23 !== void 0 && _this$responder23.canIncreaseNestingLevel()) {
+        return this.withTargetDOMRange(function () {
+          var _this$responder24;
+          return (_this$responder24 = this.responder) === null || _this$responder24 === void 0 ? void 0 : _this$responder24.increaseNestingLevel();
+        });
+      }
+    },
+    formatItalic() {
+      return this.toggleAttributeIfSupported("italic");
+    },
+    formatJustifyCenter() {
+      return this.toggleAttributeIfSupported("justifyCenter");
+    },
+    formatJustifyFull() {
+      return this.toggleAttributeIfSupported("justifyFull");
+    },
+    formatJustifyLeft() {
+      return this.toggleAttributeIfSupported("justifyLeft");
+    },
+    formatJustifyRight() {
+      return this.toggleAttributeIfSupported("justifyRight");
+    },
+    formatOutdent() {
+      var _this$responder25;
+      if ((_this$responder25 = this.responder) !== null && _this$responder25 !== void 0 && _this$responder25.canDecreaseNestingLevel()) {
+        return this.withTargetDOMRange(function () {
+          var _this$responder26;
+          return (_this$responder26 = this.responder) === null || _this$responder26 === void 0 ? void 0 : _this$responder26.decreaseNestingLevel();
+        });
+      }
+    },
+    formatRemove() {
+      this.withTargetDOMRange(function () {
+        for (const attributeName in (_this$responder27 = this.responder) === null || _this$responder27 === void 0 ? void 0 : _this$responder27.getCurrentAttributes()) {
+          var _this$responder27, _this$responder28;
+          (_this$responder28 = this.responder) === null || _this$responder28 === void 0 || _this$responder28.removeCurrentAttribute(attributeName);
+        }
+      });
+    },
+    formatSetBlockTextDirection() {
+      return this.activateAttributeIfSupported("blockDir", this.event.data);
+    },
+    formatSetInlineTextDirection() {
+      return this.activateAttributeIfSupported("textDir", this.event.data);
+    },
+    formatStrikeThrough() {
+      return this.toggleAttributeIfSupported("strike");
+    },
+    formatSubscript() {
+      return this.toggleAttributeIfSupported("sub");
+    },
+    formatSuperscript() {
+      return this.toggleAttributeIfSupported("sup");
+    },
+    formatUnderline() {
+      return this.toggleAttributeIfSupported("underline");
+    },
+    historyRedo() {
+      var _this$delegate13;
+      return (_this$delegate13 = this.delegate) === null || _this$delegate13 === void 0 ? void 0 : _this$delegate13.inputControllerWillPerformRedo();
+    },
+    historyUndo() {
+      var _this$delegate14;
+      return (_this$delegate14 = this.delegate) === null || _this$delegate14 === void 0 ? void 0 : _this$delegate14.inputControllerWillPerformUndo();
+    },
+    insertCompositionText() {
+      this.composing = true;
+      return this.insertString(this.event.data);
+    },
+    insertFromComposition() {
+      this.composing = false;
+      return this.insertString(this.event.data);
+    },
+    insertFromDrop() {
+      const range = this.deleteByDragRange;
+      if (range) {
+        var _this$delegate15;
+        this.deleteByDragRange = null;
+        (_this$delegate15 = this.delegate) === null || _this$delegate15 === void 0 || _this$delegate15.inputControllerWillMoveText();
+        return this.withTargetDOMRange(function () {
+          var _this$responder29;
+          return (_this$responder29 = this.responder) === null || _this$responder29 === void 0 ? void 0 : _this$responder29.moveTextFromRange(range);
+        });
+      }
+    },
+    insertFromPaste() {
+      const {
+        dataTransfer
+      } = this.event;
+      const paste = {
+        dataTransfer
+      };
+      const href = dataTransfer.getData("URL");
+      const html = dataTransfer.getData("text/html");
+      if (href) {
+        var _this$delegate16;
+        let string;
+        this.event.preventDefault();
+        paste.type = "text/html";
+        const name = dataTransfer.getData("public.url-name");
+        if (name) {
+          string = squishBreakableWhitespace(name).trim();
+        } else {
+          string = href;
+        }
+        paste.html = this.createLinkHTML(href, string);
+        (_this$delegate16 = this.delegate) === null || _this$delegate16 === void 0 || _this$delegate16.inputControllerWillPaste(paste);
+        this.withTargetDOMRange(function () {
+          var _this$responder30;
+          return (_this$responder30 = this.responder) === null || _this$responder30 === void 0 ? void 0 : _this$responder30.insertHTML(paste.html);
+        });
+        this.afterRender = () => {
+          var _this$delegate17;
+          return (_this$delegate17 = this.delegate) === null || _this$delegate17 === void 0 ? void 0 : _this$delegate17.inputControllerDidPaste(paste);
+        };
+      } else if (dataTransferIsPlainText(dataTransfer)) {
+        var _this$delegate18;
+        paste.type = "text/plain";
+        paste.string = dataTransfer.getData("text/plain");
+        (_this$delegate18 = this.delegate) === null || _this$delegate18 === void 0 || _this$delegate18.inputControllerWillPaste(paste);
+        this.withTargetDOMRange(function () {
+          var _this$responder31;
+          return (_this$responder31 = this.responder) === null || _this$responder31 === void 0 ? void 0 : _this$responder31.insertString(paste.string);
+        });
+        this.afterRender = () => {
+          var _this$delegate19;
+          return (_this$delegate19 = this.delegate) === null || _this$delegate19 === void 0 ? void 0 : _this$delegate19.inputControllerDidPaste(paste);
+        };
+      } else if (processableFilePaste(this.event)) {
+        var _this$delegate20;
+        this.event.preventDefault();
+        paste.type = "File";
+        paste.file = dataTransfer.files[0];
+        (_this$delegate20 = this.delegate) === null || _this$delegate20 === void 0 || _this$delegate20.inputControllerWillPaste(paste);
+        this.withTargetDOMRange(function () {
+          var _this$responder32;
+          return (_this$responder32 = this.responder) === null || _this$responder32 === void 0 ? void 0 : _this$responder32.insertFile(paste.file);
+        });
+        this.afterRender = () => {
+          var _this$delegate21;
+          return (_this$delegate21 = this.delegate) === null || _this$delegate21 === void 0 ? void 0 : _this$delegate21.inputControllerDidPaste(paste);
+        };
+      } else if (html) {
+        var _this$delegate22;
+        this.event.preventDefault();
+        paste.type = "text/html";
+        paste.html = html;
+        (_this$delegate22 = this.delegate) === null || _this$delegate22 === void 0 || _this$delegate22.inputControllerWillPaste(paste);
+        this.withTargetDOMRange(function () {
+          var _this$responder33;
+          return (_this$responder33 = this.responder) === null || _this$responder33 === void 0 ? void 0 : _this$responder33.insertHTML(paste.html);
+        });
+        this.afterRender = () => {
+          var _this$delegate23;
+          return (_this$delegate23 = this.delegate) === null || _this$delegate23 === void 0 ? void 0 : _this$delegate23.inputControllerDidPaste(paste);
+        };
+      }
+    },
+    insertFromYank() {
+      return this.insertString(this.event.data);
+    },
+    insertLineBreak() {
+      return this.insertString("\n");
+    },
+    insertLink() {
+      return this.activateAttributeIfSupported("href", this.event.data);
+    },
+    insertOrderedList() {
+      return this.toggleAttributeIfSupported("number");
+    },
+    insertParagraph() {
+      var _this$delegate24;
+      (_this$delegate24 = this.delegate) === null || _this$delegate24 === void 0 || _this$delegate24.inputControllerWillPerformTyping();
+      return this.withTargetDOMRange(function () {
+        var _this$responder34;
+        return (_this$responder34 = this.responder) === null || _this$responder34 === void 0 ? void 0 : _this$responder34.insertLineBreak();
+      });
+    },
+    insertReplacementText() {
+      const replacement = this.event.dataTransfer.getData("text/plain");
+      const domRange = this.event.getTargetRanges()[0];
+      this.withTargetDOMRange(domRange, () => {
+        this.insertString(replacement, {
+          updatePosition: false
+        });
+      });
+    },
+    insertText() {
+      var _this$event$dataTrans;
+      return this.insertString(this.event.data || ((_this$event$dataTrans = this.event.dataTransfer) === null || _this$event$dataTrans === void 0 ? void 0 : _this$event$dataTrans.getData("text/plain")));
+    },
+    insertTranspose() {
+      return this.insertString(this.event.data);
+    },
+    insertUnorderedList() {
+      return this.toggleAttributeIfSupported("bullet");
+    }
+  });
+  const staticRangeToRange = function (staticRange) {
+    const range = callDocumentMethod("createRange");
+    range.setStart(staticRange.startContainer, staticRange.startOffset);
+    range.setEnd(staticRange.endContainer, staticRange.endOffset);
+    return range;
+  };
+
+  // Event helpers
+
+  const dragEventHasFiles = event => {
+    var _event$dataTransfer;
+    return Array.from(((_event$dataTransfer = event.dataTransfer) === null || _event$dataTransfer === void 0 ? void 0 : _event$dataTransfer.types) || []).includes("Files");
+  };
+  const processableFilePaste = event => {
+    var _event$dataTransfer$f;
+    // Paste events that only have files are handled by the paste event handler,
+    // to work around Safari not supporting beforeinput.insertFromPaste for files.
+
+    // MS Office text pastes include a file with a screenshot of the text, but we should
+    // handle them as text pastes.
+    return ((_event$dataTransfer$f = event.dataTransfer.files) === null || _event$dataTransfer$f === void 0 ? void 0 : _event$dataTransfer$f[0]) && !pasteEventHasFilesOnly(event) && !dataTransferIsMsOfficePaste(event);
+  };
+  const pasteEventHasFilesOnly = function (event) {
+    const clipboard = event.clipboardData;
+    if (clipboard) {
+      const fileTypes = Array.from(clipboard.types).filter(type => type.match(/file/i)); // "Files", "application/x-moz-file"
+      return fileTypes.length === clipboard.types.length && clipboard.files.length >= 1;
+    }
+  };
+  const pasteEventHasPlainTextOnly = function (event) {
+    const clipboard = event.clipboardData;
+    if (clipboard) {
+      return clipboard.types.includes("text/plain") && clipboard.types.length === 1;
+    }
+  };
+  const keyboardCommandFromKeyEvent = function (event) {
+    const command = [];
+    if (event.altKey) {
+      command.push("alt");
+    }
+    if (event.shiftKey) {
+      command.push("shift");
+    }
+    command.push(event.key);
+    return command;
+  };
+  const pointFromEvent = event => ({
+    x: event.clientX,
+    y: event.clientY
+  });
+
+  const attributeButtonSelector = "[data-trix-attribute]";
+  const actionButtonSelector = "[data-trix-action]";
+  const toolbarButtonSelector = "".concat(attributeButtonSelector, ", ").concat(actionButtonSelector);
+  const dialogSelector = "[data-trix-dialog]";
+  const activeDialogSelector = "".concat(dialogSelector, "[data-trix-active]");
+  const dialogButtonSelector = "".concat(dialogSelector, " [data-trix-method]");
+  const dialogInputSelector = "".concat(dialogSelector, " [data-trix-input]");
+  const getInputForDialog = (element, attributeName) => {
+    if (!attributeName) {
+      attributeName = getAttributeName(element);
+    }
+    return element.querySelector("[data-trix-input][name='".concat(attributeName, "']"));
+  };
+  const getActionName = element => element.getAttribute("data-trix-action");
+  const getAttributeName = element => {
+    return element.getAttribute("data-trix-attribute") || element.getAttribute("data-trix-dialog-attribute");
+  };
+  const getDialogName = element => element.getAttribute("data-trix-dialog");
+  class ToolbarController extends BasicObject {
+    constructor(element) {
+      super(element);
+      this.didClickActionButton = this.didClickActionButton.bind(this);
+      this.didClickAttributeButton = this.didClickAttributeButton.bind(this);
+      this.didClickDialogButton = this.didClickDialogButton.bind(this);
+      this.didKeyDownDialogInput = this.didKeyDownDialogInput.bind(this);
+      this.element = element;
+      this.attributes = {};
+      this.actions = {};
+      this.resetDialogInputs();
+      handleEvent("mousedown", {
+        onElement: this.element,
+        matchingSelector: actionButtonSelector,
+        withCallback: this.didClickActionButton
+      });
+      handleEvent("mousedown", {
+        onElement: this.element,
+        matchingSelector: attributeButtonSelector,
+        withCallback: this.didClickAttributeButton
+      });
+      handleEvent("click", {
+        onElement: this.element,
+        matchingSelector: toolbarButtonSelector,
+        preventDefault: true
+      });
+      handleEvent("click", {
+        onElement: this.element,
+        matchingSelector: dialogButtonSelector,
+        withCallback: this.didClickDialogButton
+      });
+      handleEvent("keydown", {
+        onElement: this.element,
+        matchingSelector: dialogInputSelector,
+        withCallback: this.didKeyDownDialogInput
+      });
+    }
+
+    // Event handlers
+
+    didClickActionButton(event, element) {
+      var _this$delegate;
+      (_this$delegate = this.delegate) === null || _this$delegate === void 0 || _this$delegate.toolbarDidClickButton();
+      event.preventDefault();
+      const actionName = getActionName(element);
+      if (this.getDialog(actionName)) {
+        return this.toggleDialog(actionName);
+      } else {
+        var _this$delegate2;
+        return (_this$delegate2 = this.delegate) === null || _this$delegate2 === void 0 ? void 0 : _this$delegate2.toolbarDidInvokeAction(actionName, element);
+      }
+    }
+    didClickAttributeButton(event, element) {
+      var _this$delegate3;
+      (_this$delegate3 = this.delegate) === null || _this$delegate3 === void 0 || _this$delegate3.toolbarDidClickButton();
+      event.preventDefault();
+      const attributeName = getAttributeName(element);
+      if (this.getDialog(attributeName)) {
+        this.toggleDialog(attributeName);
+      } else {
+        var _this$delegate4;
+        (_this$delegate4 = this.delegate) === null || _this$delegate4 === void 0 || _this$delegate4.toolbarDidToggleAttribute(attributeName);
+      }
+      return this.refreshAttributeButtons();
+    }
+    didClickDialogButton(event, element) {
+      const dialogElement = findClosestElementFromNode(element, {
+        matchingSelector: dialogSelector
+      });
+      const method = element.getAttribute("data-trix-method");
+      return this[method].call(this, dialogElement);
+    }
+    didKeyDownDialogInput(event, element) {
+      if (event.keyCode === 13) {
+        // Enter key
+        event.preventDefault();
+        const attribute = element.getAttribute("name");
+        const dialog = this.getDialog(attribute);
+        this.setAttribute(dialog);
+      }
+      if (event.keyCode === 27) {
+        // Escape key
+        event.preventDefault();
+        return this.hideDialog();
+      }
+    }
+
+    // Action buttons
+
+    updateActions(actions) {
+      this.actions = actions;
+      return this.refreshActionButtons();
+    }
+    refreshActionButtons() {
+      return this.eachActionButton((element, actionName) => {
+        element.disabled = this.actions[actionName] === false;
+      });
+    }
+    eachActionButton(callback) {
+      return Array.from(this.element.querySelectorAll(actionButtonSelector)).map(element => callback(element, getActionName(element)));
+    }
+
+    // Attribute buttons
+
+    updateAttributes(attributes) {
+      this.attributes = attributes;
+      return this.refreshAttributeButtons();
+    }
+    refreshAttributeButtons() {
+      return this.eachAttributeButton((element, attributeName) => {
+        element.disabled = this.attributes[attributeName] === false;
+        if (this.attributes[attributeName] || this.dialogIsVisible(attributeName)) {
+          element.setAttribute("data-trix-active", "");
+          return element.classList.add("trix-active");
+        } else {
+          element.removeAttribute("data-trix-active");
+          return element.classList.remove("trix-active");
+        }
+      });
+    }
+    eachAttributeButton(callback) {
+      return Array.from(this.element.querySelectorAll(attributeButtonSelector)).map(element => callback(element, getAttributeName(element)));
+    }
+    applyKeyboardCommand(keys) {
+      const keyString = JSON.stringify(keys.sort());
+      for (const button of Array.from(this.element.querySelectorAll("[data-trix-key]"))) {
+        const buttonKeys = button.getAttribute("data-trix-key").split("+");
+        const buttonKeyString = JSON.stringify(buttonKeys.sort());
+        if (buttonKeyString === keyString) {
+          triggerEvent("mousedown", {
+            onElement: button
+          });
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // Dialogs
+
+    dialogIsVisible(dialogName) {
+      const element = this.getDialog(dialogName);
+      if (element) {
+        return element.hasAttribute("data-trix-active");
+      }
+    }
+    toggleDialog(dialogName) {
+      if (this.dialogIsVisible(dialogName)) {
+        return this.hideDialog();
+      } else {
+        return this.showDialog(dialogName);
+      }
+    }
+    showDialog(dialogName) {
+      var _this$delegate5, _this$delegate6;
+      this.hideDialog();
+      (_this$delegate5 = this.delegate) === null || _this$delegate5 === void 0 || _this$delegate5.toolbarWillShowDialog();
+      const element = this.getDialog(dialogName);
+      element.setAttribute("data-trix-active", "");
+      element.classList.add("trix-active");
+      Array.from(element.querySelectorAll("input[disabled]")).forEach(disabledInput => {
+        disabledInput.removeAttribute("disabled");
+      });
+      const attributeName = getAttributeName(element);
+      if (attributeName) {
+        const input = getInputForDialog(element, dialogName);
+        if (input) {
+          input.value = this.attributes[attributeName] || "";
+          input.select();
+        }
+      }
+      return (_this$delegate6 = this.delegate) === null || _this$delegate6 === void 0 ? void 0 : _this$delegate6.toolbarDidShowDialog(dialogName);
+    }
+    setAttribute(dialogElement) {
+      var _this$delegate7;
+      const attributeName = getAttributeName(dialogElement);
+      const input = getInputForDialog(dialogElement, attributeName);
+      if (input.willValidate) {
+        input.setCustomValidity("");
+        if (!input.checkValidity() || !this.isSafeAttribute(input)) {
+          input.setCustomValidity("Invalid value");
+          input.setAttribute("data-trix-validate", "");
+          input.classList.add("trix-validate");
+          return input.focus();
+        }
+      }
+      (_this$delegate7 = this.delegate) === null || _this$delegate7 === void 0 || _this$delegate7.toolbarDidUpdateAttribute(attributeName, input.value);
+      return this.hideDialog();
+    }
+    isSafeAttribute(input) {
+      if (input.hasAttribute("data-trix-validate-href")) {
+        return purify_default.isValidAttribute("a", "href", input.value);
+      } else {
+        return true;
+      }
+    }
+    removeAttribute(dialogElement) {
+      var _this$delegate8;
+      const attributeName = getAttributeName(dialogElement);
+      (_this$delegate8 = this.delegate) === null || _this$delegate8 === void 0 || _this$delegate8.toolbarDidRemoveAttribute(attributeName);
+      return this.hideDialog();
+    }
+    hideDialog() {
+      const element = this.element.querySelector(activeDialogSelector);
+      if (element) {
+        var _this$delegate9;
+        element.removeAttribute("data-trix-active");
+        element.classList.remove("trix-active");
+        this.resetDialogInputs();
+        return (_this$delegate9 = this.delegate) === null || _this$delegate9 === void 0 ? void 0 : _this$delegate9.toolbarDidHideDialog(getDialogName(element));
+      }
+    }
+    resetDialogInputs() {
+      Array.from(this.element.querySelectorAll(dialogInputSelector)).forEach(input => {
+        input.setAttribute("disabled", "disabled");
+        input.removeAttribute("data-trix-validate");
+        input.classList.remove("trix-validate");
+      });
+    }
+    getDialog(dialogName) {
+      return this.element.querySelector("[data-trix-dialog=".concat(dialogName, "]"));
+    }
+  }
+
+  const snapshotsAreEqual = (a, b) => rangesAreEqual(a.selectedRange, b.selectedRange) && a.document.isEqualTo(b.document);
+  class EditorController extends Controller {
+    constructor(_ref) {
+      let {
+        editorElement,
+        document,
+        html
+      } = _ref;
+      super(...arguments);
+      this.editorElement = editorElement;
+      this.selectionManager = new SelectionManager(this.editorElement);
+      this.selectionManager.delegate = this;
+      this.composition = new Composition();
+      this.composition.delegate = this;
+      this.attachmentManager = new AttachmentManager(this.composition.getAttachments());
+      this.attachmentManager.delegate = this;
+      this.inputController = input.getLevel() === 2 ? new Level2InputController(this.editorElement) : new Level0InputController(this.editorElement);
+      this.inputController.delegate = this;
+      this.inputController.responder = this.composition;
+      this.compositionController = new CompositionController(this.editorElement, this.composition);
+      this.compositionController.delegate = this;
+      this.toolbarController = new ToolbarController(this.editorElement.toolbarElement);
+      this.toolbarController.delegate = this;
+      this.editor = new Editor(this.composition, this.selectionManager, this.editorElement);
+      if (document) {
+        this.editor.loadDocument(document);
+      } else {
+        this.editor.loadHTML(html);
+      }
+    }
+    registerSelectionManager() {
+      return selectionChangeObserver.registerSelectionManager(this.selectionManager);
+    }
+    unregisterSelectionManager() {
+      return selectionChangeObserver.unregisterSelectionManager(this.selectionManager);
+    }
+    render() {
+      return this.compositionController.render();
+    }
+    reparse() {
+      return this.composition.replaceHTML(this.editorElement.innerHTML);
+    }
+
+    // Composition delegate
+
+    compositionDidChangeDocument(document) {
+      this.notifyEditorElement("document-change");
+      if (!this.handlingInput) {
+        return this.render();
+      }
+    }
+    compositionDidChangeCurrentAttributes(currentAttributes) {
+      this.currentAttributes = currentAttributes;
+      this.toolbarController.updateAttributes(this.currentAttributes);
+      this.updateCurrentActions();
+      return this.notifyEditorElement("attributes-change", {
+        attributes: this.currentAttributes
+      });
+    }
+    compositionDidPerformInsertionAtRange(range) {
+      if (this.pasting) {
+        this.pastedRange = range;
+      }
+    }
+    compositionShouldAcceptFile(file) {
+      return this.notifyEditorElement("file-accept", {
+        file
+      });
+    }
+    compositionDidAddAttachment(attachment) {
+      const managedAttachment = this.attachmentManager.manageAttachment(attachment);
+      return this.notifyEditorElement("attachment-add", {
+        attachment: managedAttachment
+      });
+    }
+    compositionDidEditAttachment(attachment) {
+      this.compositionController.rerenderViewForObject(attachment);
+      const managedAttachment = this.attachmentManager.manageAttachment(attachment);
+      this.notifyEditorElement("attachment-edit", {
+        attachment: managedAttachment
+      });
+      return this.notifyEditorElement("change");
+    }
+    compositionDidChangeAttachmentPreviewURL(attachment) {
+      this.compositionController.invalidateViewForObject(attachment);
+      return this.notifyEditorElement("change");
+    }
+    compositionDidRemoveAttachment(attachment) {
+      const managedAttachment = this.attachmentManager.unmanageAttachment(attachment);
+      return this.notifyEditorElement("attachment-remove", {
+        attachment: managedAttachment
+      });
+    }
+    compositionDidStartEditingAttachment(attachment, options) {
+      this.attachmentLocationRange = this.composition.document.getLocationRangeOfAttachment(attachment);
+      this.compositionController.installAttachmentEditorForAttachment(attachment, options);
+      return this.selectionManager.setLocationRange(this.attachmentLocationRange);
+    }
+    compositionDidStopEditingAttachment(attachment) {
+      this.compositionController.uninstallAttachmentEditor();
+      this.attachmentLocationRange = null;
+    }
+    compositionDidRequestChangingSelectionToLocationRange(locationRange) {
+      if (this.loadingSnapshot && !this.isFocused()) return;
+      this.requestedLocationRange = locationRange;
+      this.compositionRevisionWhenLocationRangeRequested = this.composition.revision;
+      if (!this.handlingInput) {
+        return this.render();
+      }
+    }
+    compositionWillLoadSnapshot() {
+      this.loadingSnapshot = true;
+    }
+    compositionDidLoadSnapshot() {
+      this.compositionController.refreshViewCache();
+      this.render();
+      this.loadingSnapshot = false;
+    }
+    getSelectionManager() {
+      return this.selectionManager;
+    }
+
+    // Attachment manager delegate
+
+    attachmentManagerDidRequestRemovalOfAttachment(attachment) {
+      return this.removeAttachment(attachment);
+    }
+
+    // Document controller delegate
+
+    compositionControllerWillSyncDocumentView() {
+      this.inputController.editorWillSyncDocumentView();
+      this.selectionManager.lock();
+      return this.selectionManager.clearSelection();
+    }
+    compositionControllerDidSyncDocumentView() {
+      this.inputController.editorDidSyncDocumentView();
+      this.selectionManager.unlock();
+      this.updateCurrentActions();
+      return this.notifyEditorElement("sync");
+    }
+    compositionControllerDidRender() {
+      if (this.requestedLocationRange) {
+        if (this.compositionRevisionWhenLocationRangeRequested === this.composition.revision) {
+          this.selectionManager.setLocationRange(this.requestedLocationRange);
+        }
+        this.requestedLocationRange = null;
+        this.compositionRevisionWhenLocationRangeRequested = null;
+      }
+      if (this.renderedCompositionRevision !== this.composition.revision) {
+        this.runEditorFilters();
+        this.composition.updateCurrentAttributes();
+        this.notifyEditorElement("render");
+      }
+      this.renderedCompositionRevision = this.composition.revision;
+    }
+    compositionControllerDidFocus() {
+      if (this.isFocusedInvisibly()) {
+        this.setLocationRange({
+          index: 0,
+          offset: 0
+        });
+      }
+      this.toolbarController.hideDialog();
+      return this.notifyEditorElement("focus");
+    }
+    compositionControllerDidBlur() {
+      return this.notifyEditorElement("blur");
+    }
+    compositionControllerDidSelectAttachment(attachment, options) {
+      this.toolbarController.hideDialog();
+      return this.composition.editAttachment(attachment, options);
+    }
+    compositionControllerDidRequestDeselectingAttachment(attachment) {
+      const locationRange = this.attachmentLocationRange || this.composition.document.getLocationRangeOfAttachment(attachment);
+      return this.selectionManager.setLocationRange(locationRange[1]);
+    }
+    compositionControllerWillUpdateAttachment(attachment) {
+      return this.editor.recordUndoEntry("Edit Attachment", {
+        context: attachment.id,
+        consolidatable: true
+      });
+    }
+    compositionControllerDidRequestRemovalOfAttachment(attachment) {
+      return this.removeAttachment(attachment);
+    }
+
+    // Input controller delegate
+
+    inputControllerWillHandleInput() {
+      this.handlingInput = true;
+      this.requestedRender = false;
+    }
+    inputControllerDidRequestRender() {
+      this.requestedRender = true;
+    }
+    inputControllerDidHandleInput() {
+      this.handlingInput = false;
+      if (this.requestedRender) {
+        this.requestedRender = false;
+        return this.render();
+      }
+    }
+    inputControllerDidAllowUnhandledInput() {
+      return this.notifyEditorElement("change");
+    }
+    inputControllerDidRequestReparse() {
+      return this.reparse();
+    }
+    inputControllerWillPerformTyping() {
+      return this.recordTypingUndoEntry();
+    }
+    inputControllerWillPerformFormatting(attributeName) {
+      return this.recordFormattingUndoEntry(attributeName);
+    }
+    inputControllerWillCutText() {
+      return this.editor.recordUndoEntry("Cut");
+    }
+    inputControllerWillPaste(paste) {
+      this.editor.recordUndoEntry("Paste");
+      this.pasting = true;
+      return this.notifyEditorElement("before-paste", {
+        paste
+      });
+    }
+    inputControllerDidPaste(paste) {
+      paste.range = this.pastedRange;
+      this.pastedRange = null;
+      this.pasting = null;
+      return this.notifyEditorElement("paste", {
+        paste
+      });
+    }
+    inputControllerWillMoveText() {
+      return this.editor.recordUndoEntry("Move");
+    }
+    inputControllerWillAttachFiles() {
+      return this.editor.recordUndoEntry("Drop Files");
+    }
+    inputControllerWillPerformUndo() {
+      return this.editor.undo();
+    }
+    inputControllerWillPerformRedo() {
+      return this.editor.redo();
+    }
+    inputControllerDidReceiveKeyboardCommand(keys) {
+      return this.toolbarController.applyKeyboardCommand(keys);
+    }
+    inputControllerDidStartDrag() {
+      this.locationRangeBeforeDrag = this.selectionManager.getLocationRange();
+    }
+    inputControllerDidReceiveDragOverPoint(point) {
+      return this.selectionManager.setLocationRangeFromPointRange(point);
+    }
+    inputControllerDidCancelDrag() {
+      this.selectionManager.setLocationRange(this.locationRangeBeforeDrag);
+      this.locationRangeBeforeDrag = null;
+    }
+
+    // Selection manager delegate
+
+    locationRangeDidChange(locationRange) {
+      this.composition.updateCurrentAttributes();
+      this.updateCurrentActions();
+      if (this.attachmentLocationRange && !rangesAreEqual(this.attachmentLocationRange, locationRange)) {
+        this.composition.stopEditingAttachment();
+      }
+      return this.notifyEditorElement("selection-change");
+    }
+
+    // Toolbar controller delegate
+
+    toolbarDidClickButton() {
+      if (!this.getLocationRange()) {
+        return this.setLocationRange({
+          index: 0,
+          offset: 0
+        });
+      }
+    }
+    toolbarDidInvokeAction(actionName, invokingElement) {
+      return this.invokeAction(actionName, invokingElement);
+    }
+    toolbarDidToggleAttribute(attributeName) {
+      this.recordFormattingUndoEntry(attributeName);
+      this.composition.toggleCurrentAttribute(attributeName);
+      this.render();
+      if (!this.selectionFrozen) {
+        return this.editorElement.focus();
+      }
+    }
+    toolbarDidUpdateAttribute(attributeName, value) {
+      this.recordFormattingUndoEntry(attributeName);
+      this.composition.setCurrentAttribute(attributeName, value);
+      this.render();
+      if (!this.selectionFrozen) {
+        return this.editorElement.focus();
+      }
+    }
+    toolbarDidRemoveAttribute(attributeName) {
+      this.recordFormattingUndoEntry(attributeName);
+      this.composition.removeCurrentAttribute(attributeName);
+      this.render();
+      if (!this.selectionFrozen) {
+        return this.editorElement.focus();
+      }
+    }
+    toolbarWillShowDialog(dialogElement) {
+      this.composition.expandSelectionForEditing();
+      return this.freezeSelection();
+    }
+    toolbarDidShowDialog(dialogName) {
+      return this.notifyEditorElement("toolbar-dialog-show", {
+        dialogName
+      });
+    }
+    toolbarDidHideDialog(dialogName) {
+      this.thawSelection();
+      this.editorElement.focus();
+      return this.notifyEditorElement("toolbar-dialog-hide", {
+        dialogName
+      });
+    }
+
+    // Selection
+
+    freezeSelection() {
+      if (!this.selectionFrozen) {
+        this.selectionManager.lock();
+        this.composition.freezeSelection();
+        this.selectionFrozen = true;
+        return this.render();
+      }
+    }
+    thawSelection() {
+      if (this.selectionFrozen) {
+        this.composition.thawSelection();
+        this.selectionManager.unlock();
+        this.selectionFrozen = false;
+        return this.render();
+      }
+    }
+    canInvokeAction(actionName) {
+      if (this.actionIsExternal(actionName)) {
+        return true;
+      } else {
+        var _this$actions$actionN;
+        return !!((_this$actions$actionN = this.actions[actionName]) !== null && _this$actions$actionN !== void 0 && (_this$actions$actionN = _this$actions$actionN.test) !== null && _this$actions$actionN !== void 0 && _this$actions$actionN.call(this));
+      }
+    }
+    invokeAction(actionName, invokingElement) {
+      if (this.actionIsExternal(actionName)) {
+        return this.notifyEditorElement("action-invoke", {
+          actionName,
+          invokingElement
+        });
+      } else {
+        var _this$actions$actionN2;
+        return (_this$actions$actionN2 = this.actions[actionName]) === null || _this$actions$actionN2 === void 0 || (_this$actions$actionN2 = _this$actions$actionN2.perform) === null || _this$actions$actionN2 === void 0 ? void 0 : _this$actions$actionN2.call(this);
+      }
+    }
+    actionIsExternal(actionName) {
+      return /^x-./.test(actionName);
+    }
+    getCurrentActions() {
+      const result = {};
+      for (const actionName in this.actions) {
+        result[actionName] = this.canInvokeAction(actionName);
+      }
+      return result;
+    }
+    updateCurrentActions() {
+      const currentActions = this.getCurrentActions();
+      if (!objectsAreEqual(currentActions, this.currentActions)) {
+        this.currentActions = currentActions;
+        this.toolbarController.updateActions(this.currentActions);
+        return this.notifyEditorElement("actions-change", {
+          actions: this.currentActions
+        });
+      }
+    }
+
+    // Editor filters
+
+    runEditorFilters() {
+      let snapshot = this.composition.getSnapshot();
+      Array.from(this.editor.filters).forEach(filter => {
+        const {
+          document,
+          selectedRange
+        } = snapshot;
+        snapshot = filter.call(this.editor, snapshot) || {};
+        if (!snapshot.document) {
+          snapshot.document = document;
+        }
+        if (!snapshot.selectedRange) {
+          snapshot.selectedRange = selectedRange;
+        }
+      });
+      if (!snapshotsAreEqual(snapshot, this.composition.getSnapshot())) {
+        return this.composition.loadSnapshot(snapshot);
+      }
+    }
+
+    // Private
+
+    updateInputElement() {
+      const element = this.compositionController.getSerializableElement();
+      const value = serializeToContentType(element, "text/html");
+      return this.editorElement.setFormValue(value);
+    }
+    notifyEditorElement(message, data) {
+      switch (message) {
+        case "document-change":
+          this.documentChangedSinceLastRender = true;
+          break;
+        case "render":
+          if (this.documentChangedSinceLastRender) {
+            this.documentChangedSinceLastRender = false;
+            this.notifyEditorElement("change");
+          }
+          break;
+        case "change":
+        case "attachment-add":
+        case "attachment-edit":
+        case "attachment-remove":
+          this.updateInputElement();
+          break;
+      }
+      return this.editorElement.notify(message, data);
+    }
+    removeAttachment(attachment) {
+      this.editor.recordUndoEntry("Delete Attachment");
+      this.composition.removeAttachment(attachment);
+      return this.render();
+    }
+    recordFormattingUndoEntry(attributeName) {
+      const blockConfig = getBlockConfig(attributeName);
+      const locationRange = this.selectionManager.getLocationRange();
+      if (blockConfig || !rangeIsCollapsed(locationRange)) {
+        return this.editor.recordUndoEntry("Formatting", {
+          context: this.getUndoContext(),
+          consolidatable: true
+        });
+      }
+    }
+    recordTypingUndoEntry() {
+      return this.editor.recordUndoEntry("Typing", {
+        context: this.getUndoContext(this.currentAttributes),
+        consolidatable: true
+      });
+    }
+    getUndoContext() {
+      for (var _len = arguments.length, context = new Array(_len), _key = 0; _key < _len; _key++) {
+        context[_key] = arguments[_key];
+      }
+      return [this.getLocationContext(), this.getTimeContext(), ...Array.from(context)];
+    }
+    getLocationContext() {
+      const locationRange = this.selectionManager.getLocationRange();
+      if (rangeIsCollapsed(locationRange)) {
+        return locationRange[0].index;
+      } else {
+        return locationRange;
+      }
+    }
+    getTimeContext() {
+      if (undo.interval > 0) {
+        return Math.floor(new Date().getTime() / undo.interval);
+      } else {
+        return 0;
+      }
+    }
+    isFocused() {
+      const {
+        ownerDocument
+      } = this.editorElement;
+      if (ownerDocument) {
+        return this.editorElement === getDocumentProperty("activeElement", ownerDocument);
+      } else {
+        return false;
+      }
+    }
+
+    // Detect "Cursor disappears sporadically" Firefox bug.
+    // - https://bugzilla.mozilla.org/show_bug.cgi?id=226301
+    isFocusedInvisibly() {
+      return this.isFocused() && !this.getLocationRange();
+    }
+    get actions() {
+      return this.constructor.actions;
+    }
+  }
+  _defineProperty(EditorController, "actions", {
+    undo: {
+      test() {
+        return this.editor.canUndo();
+      },
+      perform() {
+        return this.editor.undo();
+      }
+    },
+    redo: {
+      test() {
+        return this.editor.canRedo();
+      },
+      perform() {
+        return this.editor.redo();
+      }
+    },
+    link: {
+      test() {
+        return this.editor.canActivateAttribute("href");
+      }
+    },
+    increaseNestingLevel: {
+      test() {
+        return this.editor.canIncreaseNestingLevel();
+      },
+      perform() {
+        return this.editor.increaseNestingLevel() && this.render();
+      }
+    },
+    decreaseNestingLevel: {
+      test() {
+        return this.editor.canDecreaseNestingLevel();
+      },
+      perform() {
+        return this.editor.decreaseNestingLevel() && this.render();
+      }
+    },
+    attachFiles: {
+      test() {
+        return true;
+      },
+      perform() {
+        return input.pickFiles(this.editor.insertFiles);
+      }
+    }
+  });
+  EditorController.proxyMethod("getSelectionManager().setLocationRange");
+  EditorController.proxyMethod("getSelectionManager().getLocationRange");
+
+  var controllers = /*#__PURE__*/Object.freeze({
+    __proto__: null,
+    AttachmentEditorController: AttachmentEditorController,
+    CompositionController: CompositionController,
+    Controller: Controller,
+    EditorController: EditorController,
+    InputController: InputController,
+    Level0InputController: Level0InputController,
+    Level2InputController: Level2InputController,
+    ToolbarController: ToolbarController
+  });
+
+  var observers = /*#__PURE__*/Object.freeze({
+    __proto__: null,
+    MutationObserver: MutationObserver,
+    SelectionChangeObserver: SelectionChangeObserver
+  });
+
+  var operations = /*#__PURE__*/Object.freeze({
+    __proto__: null,
+    FileVerificationOperation: FileVerificationOperation,
+    ImagePreloadOperation: ImagePreloadOperation
+  });
+
+  installDefaultCSSForTagName("trix-toolbar", "%t {\n  display: block;\n}\n\n%t {\n  white-space: nowrap;\n}\n\n%t [data-trix-dialog] {\n  display: none;\n}\n\n%t [data-trix-dialog][data-trix-active] {\n  display: block;\n}\n\n%t [data-trix-dialog] [data-trix-validate]:invalid {\n  background-color: #ffdddd;\n}");
+  class TrixToolbarElement extends HTMLElement {
+    // Element lifecycle
+
+    connectedCallback() {
+      if (this.innerHTML === "") {
+        this.innerHTML = toolbar.getDefaultHTML();
+      }
+    }
+
+    // Properties
+
+    get editorElements() {
+      if (this.id) {
+        const nodeList = callDocumentMethodOn(this.ownerDocument, "querySelectorAll", "trix-editor[toolbar=\"".concat(this.id, "\"]"));
+        return Array.from(nodeList);
+      } else {
+        return [];
+      }
+    }
+    get editorElement() {
+      const [editorElement] = this.editorElements;
+      return editorElement;
+    }
+  }
+
+  let id = 0;
+
+  // Contenteditable support helpers
+
+  const autofocus = function (element) {
+    if (!callDocumentMethod("querySelector", ":focus")) {
+      if (element.hasAttribute("autofocus") && callDocumentMethod("querySelector", "[autofocus]") === element) {
+        return element.focus();
+      }
+    }
+  };
+  const makeEditable = function (element) {
+    if (element.hasAttribute("contenteditable")) {
+      return;
+    }
+    element.toggleAttribute("contenteditable", !element.disabled);
+    return handleEventOnce("focus", {
+      onElement: element,
+      withCallback() {
+        return configureContentEditable(element);
+      }
+    });
+  };
+  const configureContentEditable = function (element) {
+    disableObjectResizing(element);
+    return setDefaultParagraphSeparator(element);
+  };
+  const disableObjectResizing = function (element) {
+    if (getDocumentProperty("queryCommandSupported") && callDocumentMethod("queryCommandSupported", "enableObjectResizing")) {
+      callDocumentMethod("execCommand", "enableObjectResizing", false, false);
+      return handleEvent("mscontrolselect", {
+        onElement: element,
+        preventDefault: true
+      });
+    }
+  };
+  const setDefaultParagraphSeparator = function (element) {
+    if (getDocumentProperty("queryCommandSupported") && callDocumentMethod("queryCommandSupported", "DefaultParagraphSeparator")) {
+      const {
+        tagName
+      } = attributes.default;
+      if (["div", "p"].includes(tagName)) {
+        return callDocumentMethod("execCommand", "DefaultParagraphSeparator", false, tagName);
+      }
+    }
+  };
+
+  // Accessibility helpers
+
+  const addAccessibilityRole = function (element) {
+    if (element.hasAttribute("role")) {
+      return;
+    }
+    return element.setAttribute("role", "textbox");
+  };
+  const ensureAriaLabel = function (element) {
+    if (element.hasAttribute("aria-label") || element.hasAttribute("aria-labelledby")) {
+      return;
+    }
+    const update = function () {
+      const texts = Array.from(element.labels).map(label => {
+        if (!label.contains(element)) return label.textContent;
+      }).filter(text => text);
+      const text = texts.join(" ");
+      if (text) {
+        return element.setAttribute("aria-label", text);
+      } else {
+        return element.removeAttribute("aria-label");
+      }
+    };
+    update();
+    return handleEvent("focus", {
+      onElement: element,
+      withCallback: update
+    });
+  };
+
+  // Style
+
+  const cursorTargetStyles = function () {
+    if (browser$1.forcesObjectResizing) {
+      return {
+        display: "inline",
+        width: "auto"
+      };
+    } else {
+      return {
+        display: "inline-block",
+        width: "1px"
+      };
+    }
+  }();
+  installDefaultCSSForTagName("trix-editor", "%t {\n    display: block;\n}\n\n%t:empty::before {\n    content: attr(placeholder);\n    color: graytext;\n    cursor: text;\n    pointer-events: none;\n    white-space: pre-line;\n}\n\n%t a[contenteditable=false] {\n    cursor: text;\n}\n\n%t img {\n    max-width: 100%;\n    height: auto;\n}\n\n%t ".concat(attachmentSelector, " figcaption textarea {\n    resize: none;\n}\n\n%t ").concat(attachmentSelector, " figcaption textarea.trix-autoresize-clone {\n    position: absolute;\n    left: -9999px;\n    max-height: 0px;\n}\n\n%t ").concat(attachmentSelector, " figcaption[data-trix-placeholder]:empty::before {\n    content: attr(data-trix-placeholder);\n    color: graytext;\n}\n\n%t [data-trix-cursor-target] {\n    display: ").concat(cursorTargetStyles.display, " !important;\n    width: ").concat(cursorTargetStyles.width, " !important;\n    padding: 0 !important;\n    margin: 0 !important;\n    border: none !important;\n}\n\n%t [data-trix-cursor-target=left] {\n    vertical-align: top !important;\n    margin-left: -1px !important;\n}\n\n%t [data-trix-cursor-target=right] {\n    vertical-align: bottom !important;\n    margin-right: -1px !important;\n}"));
+  var _internals = /*#__PURE__*/new WeakMap();
+  var _formDisabled = /*#__PURE__*/new WeakMap();
+  var _validate = /*#__PURE__*/new WeakSet();
+  class ElementInternalsDelegate {
+    constructor(element) {
+      _classPrivateMethodInitSpec(this, _validate);
+      _defineProperty(this, "value", "");
+      _classPrivateFieldInitSpec(this, _internals, {
+        writable: true,
+        value: void 0
+      });
+      _classPrivateFieldInitSpec(this, _formDisabled, {
+        writable: true,
+        value: void 0
+      });
+      this.element = element;
+      _classPrivateFieldSet(this, _internals, element.attachInternals());
+      _classPrivateFieldSet(this, _formDisabled, false);
+    }
+    connectedCallback() {
+      _classPrivateMethodGet(this, _validate, _validate2).call(this);
+    }
+    disconnectedCallback() {}
+    get form() {
+      return _classPrivateFieldGet(this, _internals).form;
+    }
+    get name() {
+      return this.element.getAttribute("name");
+    }
+    set name(value) {
+      this.element.setAttribute("name", value);
+    }
+    get labels() {
+      return _classPrivateFieldGet(this, _internals).labels;
+    }
+    get disabled() {
+      return _classPrivateFieldGet(this, _formDisabled) || this.element.hasAttribute("disabled");
+    }
+    set disabled(value) {
+      this.element.toggleAttribute("disabled", value);
+    }
+    get required() {
+      return this.element.hasAttribute("required");
+    }
+    set required(value) {
+      this.element.toggleAttribute("required", value);
+      _classPrivateMethodGet(this, _validate, _validate2).call(this);
+    }
+    get validity() {
+      return _classPrivateFieldGet(this, _internals).validity;
+    }
+    get validationMessage() {
+      return _classPrivateFieldGet(this, _internals).validationMessage;
+    }
+    get willValidate() {
+      return _classPrivateFieldGet(this, _internals).willValidate;
+    }
+    formDisabledCallback(disabled) {
+      _classPrivateFieldSet(this, _formDisabled, disabled);
+    }
+    setFormValue(value) {
+      this.value = value;
+      _classPrivateMethodGet(this, _validate, _validate2).call(this);
+      _classPrivateFieldGet(this, _internals).setFormValue(this.element.disabled ? undefined : this.value);
+    }
+    checkValidity() {
+      return _classPrivateFieldGet(this, _internals).checkValidity();
+    }
+    reportValidity() {
+      return _classPrivateFieldGet(this, _internals).reportValidity();
+    }
+    setCustomValidity(validationMessage) {
+      _classPrivateMethodGet(this, _validate, _validate2).call(this, validationMessage);
+    }
+  }
+  function _validate2() {
+    let customValidationMessage = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : "";
+    const {
+      required,
+      value
+    } = this.element;
+    const valueMissing = required && !value;
+    const customError = !!customValidationMessage;
+    const input = makeElement("input", {
+      required
+    });
+    const validationMessage = customValidationMessage || input.validationMessage;
+    _classPrivateFieldGet(this, _internals).setValidity({
+      valueMissing,
+      customError
+    }, validationMessage);
+  }
+  var _focusHandler = /*#__PURE__*/new WeakMap();
+  var _resetBubbled = /*#__PURE__*/new WeakMap();
+  var _clickBubbled = /*#__PURE__*/new WeakMap();
+  class LegacyDelegate {
+    constructor(element) {
+      _classPrivateFieldInitSpec(this, _focusHandler, {
+        writable: true,
+        value: void 0
+      });
+      _classPrivateFieldInitSpec(this, _resetBubbled, {
+        writable: true,
+        value: event => {
+          if (event.defaultPrevented) return;
+          if (event.target !== this.element.form) return;
+          this.element.reset();
+        }
+      });
+      _classPrivateFieldInitSpec(this, _clickBubbled, {
+        writable: true,
+        value: event => {
+          if (event.defaultPrevented) return;
+          if (this.element.contains(event.target)) return;
+          const label = findClosestElementFromNode(event.target, {
+            matchingSelector: "label"
+          });
+          if (!label) return;
+          if (!Array.from(this.labels).includes(label)) return;
+          this.element.focus();
+        }
+      });
+      this.element = element;
+    }
+    connectedCallback() {
+      _classPrivateFieldSet(this, _focusHandler, ensureAriaLabel(this.element));
+      window.addEventListener("reset", _classPrivateFieldGet(this, _resetBubbled), false);
+      window.addEventListener("click", _classPrivateFieldGet(this, _clickBubbled), false);
+    }
+    disconnectedCallback() {
+      var _classPrivateFieldGet2;
+      (_classPrivateFieldGet2 = _classPrivateFieldGet(this, _focusHandler)) === null || _classPrivateFieldGet2 === void 0 || _classPrivateFieldGet2.destroy();
+      window.removeEventListener("reset", _classPrivateFieldGet(this, _resetBubbled), false);
+      window.removeEventListener("click", _classPrivateFieldGet(this, _clickBubbled), false);
+    }
+    get labels() {
+      const labels = [];
+      if (this.element.id && this.element.ownerDocument) {
+        labels.push(...Array.from(callDocumentMethodOn(this.element.ownerDocument, "querySelectorAll", "label[for='".concat(this.element.id, "']")) || []));
+      }
+      const label = findClosestElementFromNode(this.element, {
+        matchingSelector: "label"
+      });
+      if (label) {
+        if ([this.element, null].includes(label.control)) {
+          labels.push(label);
+        }
+      }
+      return labels;
+    }
+    get form() {
+      console.warn("This browser does not support the .form property for trix-editor elements.");
+      return null;
+    }
+    get name() {
+      console.warn("This browser does not support the .name property for trix-editor elements.");
+      return null;
+    }
+    set name(value) {
+      console.warn("This browser does not support the .name property for trix-editor elements.");
+    }
+    get disabled() {
+      console.warn("This browser does not support the [disabled] attribute for trix-editor elements.");
+      return false;
+    }
+    set disabled(value) {
+      console.warn("This browser does not support the [disabled] attribute for trix-editor elements.");
+    }
+    get required() {
+      console.warn("This browser does not support the [required] attribute for trix-editor elements.");
+      return false;
+    }
+    set required(value) {
+      console.warn("This browser does not support the [required] attribute for trix-editor elements.");
+    }
+    get validity() {
+      console.warn("This browser does not support the validity property for trix-editor elements.");
+      return null;
+    }
+    get validationMessage() {
+      console.warn("This browser does not support the validationMessage property for trix-editor elements.");
+      return "";
+    }
+    get willValidate() {
+      console.warn("This browser does not support the willValidate property for trix-editor elements.");
+      return false;
+    }
+    formDisabledCallback(value) {}
+    setFormValue(value) {}
+    checkValidity() {
+      console.warn("This browser does not support checkValidity() for trix-editor elements.");
+      return true;
+    }
+    reportValidity() {
+      console.warn("This browser does not support reportValidity() for trix-editor elements.");
+      return true;
+    }
+    setCustomValidity(validationMessage) {
+      console.warn("This browser does not support setCustomValidity(validationMessage) for trix-editor elements.");
+    }
+  }
+  var _delegate = /*#__PURE__*/new WeakMap();
+  var _getElementByIdInOwnerDocument = /*#__PURE__*/new WeakSet();
+  class TrixEditorElement extends HTMLElement {
+    constructor() {
+      super();
+      _classPrivateMethodInitSpec(this, _getElementByIdInOwnerDocument);
+      _classPrivateFieldInitSpec(this, _delegate, {
+        writable: true,
+        value: void 0
+      });
+      this.willCreateInput = true;
+      _classPrivateFieldSet(this, _delegate, this.constructor.formAssociated ? new ElementInternalsDelegate(this) : new LegacyDelegate(this));
+    }
+
+    // Properties
+
+    get trixId() {
+      if (this.hasAttribute("trix-id")) {
+        return this.getAttribute("trix-id");
+      } else {
+        this.setAttribute("trix-id", ++id);
+        return this.trixId;
+      }
+    }
+    get labels() {
+      return _classPrivateFieldGet(this, _delegate).labels;
+    }
+    get disabled() {
+      const {
+        inputElement
+      } = this;
+      if (inputElement) {
+        return inputElement.disabled;
+      } else {
+        return _classPrivateFieldGet(this, _delegate).disabled;
+      }
+    }
+    set disabled(value) {
+      const {
+        inputElement
+      } = this;
+      if (inputElement) {
+        inputElement.disabled = value;
+      }
+      _classPrivateFieldGet(this, _delegate).disabled = value;
+    }
+    get required() {
+      return _classPrivateFieldGet(this, _delegate).required;
+    }
+    set required(value) {
+      _classPrivateFieldGet(this, _delegate).required = value;
+    }
+    get validity() {
+      return _classPrivateFieldGet(this, _delegate).validity;
+    }
+    get validationMessage() {
+      return _classPrivateFieldGet(this, _delegate).validationMessage;
+    }
+    get willValidate() {
+      return _classPrivateFieldGet(this, _delegate).willValidate;
+    }
+    get type() {
+      return this.localName;
+    }
+    get toolbarElement() {
+      if (this.hasAttribute("toolbar")) {
+        return _classPrivateMethodGet(this, _getElementByIdInOwnerDocument, _getElementByIdInOwnerDocument2).call(this, this.getAttribute("toolbar"));
+      } else if (this.parentNode) {
+        const toolbarId = "trix-toolbar-".concat(this.trixId);
+        this.setAttribute("toolbar", toolbarId);
+        this.internalToolbar = makeElement("trix-toolbar", {
+          id: toolbarId
+        });
+        this.parentNode.insertBefore(this.internalToolbar, this);
+        return this.internalToolbar;
+      } else {
+        return undefined;
+      }
+    }
+    get form() {
+      const {
+        inputElement
+      } = this;
+      if (inputElement) {
+        return inputElement.form;
+      } else {
+        return _classPrivateFieldGet(this, _delegate).form;
+      }
+    }
+    get inputElement() {
+      if (this.hasAttribute("input")) {
+        return _classPrivateMethodGet(this, _getElementByIdInOwnerDocument, _getElementByIdInOwnerDocument2).call(this, this.getAttribute("input"));
+      } else {
+        return undefined;
+      }
+    }
+    get editor() {
+      var _this$editorControlle;
+      return (_this$editorControlle = this.editorController) === null || _this$editorControlle === void 0 ? void 0 : _this$editorControlle.editor;
+    }
+    get name() {
+      const {
+        inputElement
+      } = this;
+      if (inputElement) {
+        return inputElement.name;
+      } else {
+        return _classPrivateFieldGet(this, _delegate).name;
+      }
+    }
+    set name(value) {
+      const {
+        inputElement
+      } = this;
+      if (inputElement) {
+        inputElement.name = value;
+      } else {
+        _classPrivateFieldGet(this, _delegate).name = value;
+      }
+    }
+    get value() {
+      const {
+        inputElement
+      } = this;
+      if (inputElement) {
+        return inputElement.value;
+      } else {
+        return _classPrivateFieldGet(this, _delegate).value;
+      }
+    }
+    set value(defaultValue) {
+      var _this$editor;
+      this.defaultValue = defaultValue;
+      (_this$editor = this.editor) === null || _this$editor === void 0 || _this$editor.loadHTML(this.defaultValue);
+    }
+
+    // Element callbacks
+
+    attributeChangedCallback(name, oldValue, newValue) {
+      if (name === "connected" && this.isConnected && oldValue != null && oldValue !== newValue) {
+        requestAnimationFrame(() => this.reconnect());
+      }
+    }
+
+    // Controller delegate methods
+
+    notify(message, data) {
+      if (this.editorController) {
+        return triggerEvent("trix-".concat(message), {
+          onElement: this,
+          attributes: data
+        });
+      }
+    }
+    setFormValue(value) {
+      const {
+        inputElement
+      } = this;
+      if (inputElement) {
+        inputElement.value = value;
+      }
+      _classPrivateFieldGet(this, _delegate).setFormValue(value);
+    }
+
+    // Element lifecycle
+
+    connectedCallback() {
+      if (!this.hasAttribute("data-trix-internal")) {
+        makeEditable(this);
+        addAccessibilityRole(this);
+        if (!this.editorController) {
+          triggerEvent("trix-before-initialize", {
+            onElement: this
+          });
+          this.defaultValue = this.inputElement ? this.inputElement.value : this.innerHTML;
+          if (!this.hasAttribute("input") && this.parentNode && this.willCreateInput) {
+            const inputId = "trix-input-".concat(this.trixId);
+            this.setAttribute("input", inputId);
+            const element = makeElement("input", {
+              type: "hidden",
+              id: inputId
+            });
+            this.parentNode.insertBefore(element, this.nextElementSibling);
+          }
+          this.editorController = new EditorController({
+            editorElement: this,
+            html: this.defaultValue
+          });
+          requestAnimationFrame(() => triggerEvent("trix-initialize", {
+            onElement: this
+          }));
+        }
+        this.editorController.registerSelectionManager();
+        _classPrivateFieldGet(this, _delegate).connectedCallback();
+        this.toggleAttribute("connected", true);
+        autofocus(this);
+      }
+    }
+    disconnectedCallback() {
+      var _this$editorControlle2;
+      (_this$editorControlle2 = this.editorController) === null || _this$editorControlle2 === void 0 || _this$editorControlle2.unregisterSelectionManager();
+      _classPrivateFieldGet(this, _delegate).disconnectedCallback();
+      this.toggleAttribute("connected", false);
+    }
+    reconnect() {
+      this.removeInternalToolbar();
+      this.disconnectedCallback();
+      this.connectedCallback();
+    }
+    removeInternalToolbar() {
+      var _this$internalToolbar;
+      (_this$internalToolbar = this.internalToolbar) === null || _this$internalToolbar === void 0 || _this$internalToolbar.remove();
+      this.internalToolbar = null;
+    }
+
+    // Form support
+
+    checkValidity() {
+      return _classPrivateFieldGet(this, _delegate).checkValidity();
+    }
+    reportValidity() {
+      return _classPrivateFieldGet(this, _delegate).reportValidity();
+    }
+    setCustomValidity(validationMessage) {
+      _classPrivateFieldGet(this, _delegate).setCustomValidity(validationMessage);
+    }
+    formDisabledCallback(disabled) {
+      const {
+        inputElement
+      } = this;
+      if (inputElement) {
+        inputElement.disabled = disabled;
+      }
+      this.toggleAttribute("contenteditable", !disabled);
+      _classPrivateFieldGet(this, _delegate).formDisabledCallback(disabled);
+    }
+    formResetCallback() {
+      this.reset();
+    }
+    reset() {
+      this.value = this.defaultValue;
+    }
+  }
+  function _getElementByIdInOwnerDocument2(id) {
+    if (this.ownerDocument) {
+      return callDocumentMethodOn(this.ownerDocument, "getElementById", id);
+    }
+  }
+  _defineProperty(TrixEditorElement, "formAssociated", "ElementInternals" in window);
+  _defineProperty(TrixEditorElement, "observedAttributes", ["connected"]);
+
+  var elements = /*#__PURE__*/Object.freeze({
+    __proto__: null,
+    TrixEditorElement: TrixEditorElement,
+    TrixToolbarElement: TrixToolbarElement
+  });
+
+  var filters = /*#__PURE__*/Object.freeze({
+    __proto__: null,
+    Filter: Filter,
+    attachmentGalleryFilter: attachmentGalleryFilter
+  });
+
+  const Trix = {
+    VERSION: version,
+    config,
+    core,
+    models,
+    views,
+    controllers,
+    observers,
+    operations,
+    elements,
+    filters
+  };
+
+  // Expose models under the Trix constant for compatibility with v1
+  Object.assign(Trix, models);
+  function start() {
+    if (!customElements.get("trix-toolbar")) {
+      customElements.define("trix-toolbar", TrixToolbarElement);
+    }
+    if (!customElements.get("trix-editor")) {
+      customElements.define("trix-editor", TrixEditorElement);
+    }
+  }
+  window.Trix = Trix;
+  setTimeout(start, 0);
+
+  return Trix;
+
+}));

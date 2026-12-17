@@ -468,6 +468,10 @@ a.nav-link {
 [data-site-wide-notification] .close {
 	position: relative;
 	z-index: 2; // Keep dismissal above the stretched link.
+	// Extend the tap target into the banner padding.
+	width: 44px;
+	height: 44px;
+	margin: -10px -12px -10px 0;
 }
 
 .flash-notifications .alert .close {

@@ -44,6 +44,27 @@ RSpec.describe 'Site-wide notification', type: :feature do
     expect(page).to have_current_path(new_user_password_path)
   end
 
+  it 'dismisses a linked notice when tapping beside the cross on a phone', js: true do
+    page.driver.url_allowlist = [%r{\Ahttp://127\.0\.0\.1:\d+/}]
+    page.current_window.resize_to(375, 667)
+    Settings.site_wide_notification = 'Read our closing announcement'
+    Settings.site_wide_notification_path = new_user_password_path
+    visit new_user_session_path
+    banner = find('.flash-notifications [data-site-wide-notification]')
+    banner.execute_script('this.getAnimations().forEach(animation => animation.finish())')
+    x, y = banner.find('button').evaluate_script(<<~JS)
+      (() => {
+        const box = this.getBoundingClientRect();
+        return [box.left + box.width / 2 - 16, box.top + box.height / 2];
+      })()
+    JS
+    browser = page.driver.browser.page
+    browser.command('Input.dispatchTouchEvent', type: 'touchStart', touchPoints: [{ x: x, y: y }])
+    browser.command('Input.dispatchTouchEvent', type: 'touchEnd', touchPoints: [])
+    expect(page).to have_no_css('[data-site-wide-notification]')
+    expect(page).to have_current_path(new_user_session_path)
+  end
+
   it 'remembers dismissal across pages and shows a republication in the same tab', js: true do
     page.driver.url_allowlist = [%r{\Ahttp://127\.0\.0\.1:\d+/}]
     message = 'Scheduled maintenance'
