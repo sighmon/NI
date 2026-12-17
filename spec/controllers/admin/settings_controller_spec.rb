@@ -28,6 +28,17 @@ describe Admin::SettingsController, type: :controller do
       expect(Settings.published_site_notice.value).to eq('Scheduled maintenance')
     end
 
+    it 'rejects unsafe links without replacing the published notice' do
+      sign_in FactoryBot.create(:admin_user)
+      Settings.site_wide_notification = 'Original'
+      Settings.site_wide_notification_path = '/closing'
+      ['javascript:alert(1)', '//example.org', '/\\example.org', "/\t/example.org"].each do |path|
+        put :update, params: { id: 'site_wide_notification', value: 'Replacement', notification_path: path }
+        expect(flash[:alert]).to include('/closing')
+        expect(Settings.published_site_notice).to have_attributes(value: 'Original', path: '/closing')
+      end
+    end
+
     it 'republishes an unchanged notice and rejects one over the length limit' do
       sign_in FactoryBot.create(:admin_user)
       Settings.site_wide_notification = 'Scheduled maintenance'

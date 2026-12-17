@@ -138,7 +138,7 @@
     <% if (notice = Settings.published_site_notice) %>
       <div class="alert alert-danger" data-site-wide-notification="<%= notice.updated_at.utc.iso8601(6) %>" role="status">
         <button type="button" class="close" data-dismiss="alert" aria-label="Close site-wide notification" hidden>&times;</button>
-        <%= notice.value %>
+        <%= link_to_if notice.path, notice.value, notice.path, class: "stretched-link text-reset text-decoration-none" %>
       </div>
     <% end %>
 		<% flash.each do |name, msg| %>

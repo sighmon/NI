@@ -3,6 +3,47 @@ require 'rails_helper'
 RSpec.describe 'Site-wide notification', type: :feature do
   include Warden::Test::Helpers
 
+  it 'lets an admin add and remove a page link without changing the message' do
+    login_as FactoryBot.create(:admin_user), scope: :user
+    visit admin_settings_path
+    form = "form[action='#{admin_setting_path(:site_wide_notification)}']"
+    within(form) do
+      fill_in 'Site-wide notification', with: 'Closing dates'
+      fill_in 'Page link (optional)', with: '/closing'
+      click_button 'Save'
+    end
+    within('[data-site-wide-notification]') do
+      expect(page).to have_link('Closing dates', href: '/closing')
+    end
+    within(form) do
+      expect(page).to have_field('Page link (optional)', with: '/closing')
+      fill_in 'Page link (optional)', with: ''
+      click_button 'Save'
+    end
+    within('[data-site-wide-notification]') do
+      expect(page).to have_text('Closing dates')
+      expect(page).to have_no_link
+    end
+  end
+
+  it 'links the banner padding and keeps the close button independent', js: true do
+    page.driver.url_allowlist = [%r{\Ahttp://127\.0\.0\.1:\d+/}]
+    Settings.site_wide_notification = 'Reset your password'
+    Settings.site_wide_notification_path = new_user_password_path
+    visit new_user_session_path
+    notice = '[data-site-wide-notification]'
+    banner = find(".flash-notifications #{notice}")
+    banner.execute_script('this.getAnimations().forEach(animation => animation.finish())')
+    link = banner.find('a')
+    link.hover
+    expect(link).to match_style('font-weight' => banner.style('font-weight')['font-weight'], 'text-decoration-line' => 'none')
+    banner.click(x: 5, y: 5)
+    expect(page).to have_current_path(new_user_password_path)
+    within(notice) { find('button').click }
+    expect(page).to have_no_css(notice)
+    expect(page).to have_current_path(new_user_password_path)
+  end
+
   it 'remembers dismissal across pages and shows a republication in the same tab', js: true do
     page.driver.url_allowlist = [%r{\Ahttp://127\.0\.0\.1:\d+/}]
     message = 'Scheduled maintenance'

@@ -11,8 +11,11 @@
       <tr>
         <td>
           <p id="notification-help">Save a message to show it on every page, including a message already saved. Clear the field and save to turn it off. <%= Settings::SITE_WIDE_NOTIFICATION_MAX_LENGTH %> characters maximum.</p>
+          <% notice = Settings.published_site_notice %>
+          <%= text_field_tag :value, notice&.value, id: "site_wide_notification", class: "form-control", maxlength: Settings::SITE_WIDE_NOTIFICATION_MAX_LENGTH, aria: { describedby: "notification-help" } %>
+          <%= label_tag :notification_path, "Page link (optional)", class: "mt-2" %>
           <div class="input-group">
-            <%= text_field_tag :value, Settings.published_site_notice&.value, id: "site_wide_notification", class: "form-control", maxlength: Settings::SITE_WIDE_NOTIFICATION_MAX_LENGTH, aria: { describedby: "notification-help" } %>
+            <%= text_field_tag :notification_path, notice&.path, class: "form-control", placeholder: "/closing" %>
             <div class="input-group-append"><%= submit_tag "Save", class: "btn btn-primary" %></div>
           </div>
         </td>

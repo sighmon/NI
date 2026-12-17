@@ -465,6 +465,11 @@ a.nav-link {
 	animation: flash-notification-slide-down 350ms ease-out both;
 }
 
+[data-site-wide-notification] .close {
+	position: relative;
+	z-index: 2; // Keep dismissal above the stretched link.
+}
+
 .flash-notifications .alert .close {
 	position: sticky;
 	top: 0;
